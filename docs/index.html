@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" data-version="430254048a1d"><head><meta charset="utf-8">
+<title>Rack Atlas</title>
+<meta name="description" content="Find the nearest Anytime Fitness in Singapore and track your lifts. Unofficial.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#ffd60a"><meta name="apple-mobile-web-app-title" content="Rack Atlas">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<link rel="stylesheet" href="app.css?v=430254048a1d">
+<script>try{var t=JSON.parse(localStorage.getItem("aft-theme"));if(t==="dark"||t==="light")document.documentElement.dataset.mode=t}catch(e){}</script>
+</head><body>
+<header class="top"><a class="logo" href="#outlets">Rack Atlas</a>
+<a id="mini" href="#log" aria-label="Rest timer, open the log" hidden></a>
+<nav aria-label="Main"><a href="#outlets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.300"/></svg>Outlets</a><a href="#log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20M6 6v12M18 6v12M3.500 9v6M20.500 9v6"/></svg>Log</a><a href="#progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 15l5-5 4 3 7-8"/></svg>Progress</a></nav><button id="theme" aria-label="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/><g class="sun"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M18.700 5.300l-1.800 1.800M7.100 16.900l-1.800 1.800"/></g></svg></button></header>
+<p id="status" role="status" hidden></p>
+
+<main>
+<section id="v-outlets">
+  <div class="mapband"><div class="maptitle"><h1 id="count">Every gym in Singapore</h1><p id="mapsub">Loading the outlets…</p></div>
+    <div class="filters"><label class="grow">Search<input id="q" type="search" placeholder="Name, street, postal code or machine" autocomplete="off"></label>
+      <label class="grow2">Near an MRT or LRT station<input id="near" list="stations" placeholder="Bishan" autocomplete="off"><datalist id="stations"></datalist></label></div>
+    <div id="chips" class="chips" role="group" aria-label="Must have"></div></div>
+  <div class="split"><div class="mapwrap"><svg id="map" role="img" aria-label="Map of outlets in Singapore. The same outlets are in the list."></svg>
+      <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div><div id="peek" hidden></div></div>
+    <div class="listcol"><div class="filters three"><label>Region<select id="region"></select></label>
+      <label class="show">Show<select id="show"><option value="all">All</option><option value="fav">Favourites</option><option value="been">Visited</option><option value="new">Not visited yet</option><option value="size">Size known</option><option value="fresh">Newly opened</option><option value="redone">Recently refreshed</option><option value="soon">Coming soon</option></select></label>
+      <label>Sort by<select id="sort"><option value="name">Name</option><option value="near">Nearest</option><option value="size">Largest</option><option value="racks">Most racks</option><option value="fresh">Newest</option><option value="mrt">Closest to MRT</option><option value="visits">Most visited</option></select></label></div>
+      <div class="found"><p id="found" class="quiet"></p><a id="cmp" href="#compare" hidden>Compare favourites</a><button id="mapbtn" class="ghost" data-act="map">Show map</button><button id="clear" class="ghost" data-act="clear" hidden>Clear filters</button></div>
+      <ul id="list" class="gyms"></ul><button id="more" class="ghost" hidden>Show more</button></div></div>
+</section>
+<section id="v-compare" hidden></section>
+
+<section id="v-gym" hidden></section>
+
+<section id="v-log" hidden>
+  <div class="logband"><div class="inner">
+    <div class="loghead"><div><h1 id="logtitle">Log a set</h1><p id="target"></p></div>
+      <div class="rest"><output id="clock">1:30</output><div><button id="restgo">Start rest</button><select id="restlen" aria-label="Rest length"><option value="30">0:30</option><option value="60">1:00</option><option value="90">1:30</option><option value="120">2:00</option><option value="180">3:00</option><option value="240">4:00</option><option value="300">5:00</option></select><button id="more30" hidden>+30 sec</button></div></div></div>
+    <svg id="bar" viewBox="0 0 900 190" role="img" aria-label="Loaded barbell"></svg><p id="plates"></p>
+  </div></div>
+  <div class="band rband"><div id="routine"></div></div>
+  <div class="band two logform">
+    <form id="setform" autocomplete="off">
+      <div id="superset" hidden></div>
+      <div class="row"><label>Outlet<select id="f-gym"></select></label>
+        <label>Exercise<select id="f-ex"></select></label></div>
+      <div class="row">
+        <div class="step"><div class="wl"><label for="f-w" id="f-wl">Weight (kg)</label><button type="button" id="maxbtn" data-act="max" aria-pressed="false" hidden>Set as max</button></div><div><button type="button" data-step="w-" aria-label="Less weight">−</button><input id="f-w" inputmode="decimal"><button type="button" id="wplus" data-step="w+" aria-label="More weight">+</button></div></div>
+        <div class="step"><label for="f-r">Reps</label><div><button type="button" data-step="r-" aria-label="Fewer reps">−</button><input id="f-r" inputmode="numeric"><button type="button" data-step="r+" aria-label="More reps">+</button></div></div>
+      </div>
+      <p id="err" role="alert"></p>
+      <div class="row saverow">
+        <label>Effort<select id="f-e"><option value="">Not rated</option><option value="6">RPE 6, 4 left</option><option value="7">RPE 7, 3 left</option><option value="8">RPE 8, 2 left</option><option value="9">RPE 9, 1 left</option><option value="10">RPE 10, nothing left</option><option value="W">Warm-up set</option></select></label>
+        <button class="go" id="save">Log set</button></div>
+      <div id="ss-row"><select id="ss-add" aria-label="Superset"></select></div>
+      <button type="button" class="ghost" id="cancel" hidden>Cancel edit</button>
+      <details id="backdate"><summary>Note, machine setup, units or another day</summary><div class="form">
+        <label>Note<input id="f-n" maxlength="120" placeholder="Optional, for this set only"></label>
+        <label>Machine setup at this outlet<input id="f-s" maxlength="80" placeholder="Seat 4, back pad 2. Remembered here."></label>
+        <div class="row"><label>Date<input id="f-d" type="date"></label><label>Units<select id="f-u"><option value="kg">kg</option><option value="lb">lb</option></select></label></div></div></details>
+    </form>
+    <div class="side"><div id="versus"></div><div id="today"></div></div>
+    <div class="opts">
+      <details id="newex"><summary>Add or edit your own exercises</summary><div class="form">
+        <label>Name<input id="x-name" maxlength="40"></label>
+        <div class="row"><label>Muscle group<select id="x-m"></select></label><label>Equipment<select id="x-t"><option value="machine">Machine</option><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="cable">Cable</option><option value="body">Bodyweight</option></select></label></div>
+        <div class="btns" style="margin:0"><button type="button" class="ghost" id="x-add">Add exercise</button><button type="button" class="ghost" id="x-stop" data-act="xstop" hidden>Cancel</button></div></div><ul id="x-own" class="rlist"></ul></details>
+      <details id="tune"><summary>Overload rule for this exercise</summary>
+        <p class="quiet">Hit the top of the rep range on every working set and the target weight goes up.</p>
+        <div class="row three"><label>Reps from<input id="t-lo" inputmode="numeric"></label><label>Reps to<input id="t-hi" inputmode="numeric"></label><label>Add (kg)<input id="t-inc" inputmode="decimal"></label></div><label id="t-barl" style="margin-top:12px">Bar weight<select id="t-bar"><option value="20">20 kg (45 lb)</option><option value="15">15 kg (35 lb)</option><option value="10">10 kg (25 lb)</option></select></label></details>
+      <details id="mkr"><summary>Make your own routine</summary><label>Name<input id="r-name" maxlength="30" placeholder="Monday heavy"></label><div class="row acts" style="align-items:end"><label class="go2">Exercise<select id="r-ex"></select></label><button type="button" data-act="radd">Add</button></div><ul id="r-list" class="rlist"></ul><button type="button" class="ghost" data-act="rsave">Save routine</button><ul id="r-own" class="rlist"></ul></details>
+    </div>
+  </div>
+</section>
+
+<section id="v-progress" hidden></section>
+</main>
+<footer><div class="inner"><p id="source"></p><p>Unofficial personal tracker. Not affiliated with Anytime Fitness.</p></div></footer>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="config.js?v=430254048a1d"></script>
+<script src="cloud.js?v=430254048a1d"></script>
+<script src="app.js?v=430254048a1d"></script>
+<script src="site.js?v=430254048a1d"></script>
+</body></html>
