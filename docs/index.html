@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-version="793b5c8994d7"><head><meta charset="utf-8">
+<html lang="en" data-version="44e406fe83c1"><head><meta charset="utf-8">
 <title>Rack Atlas</title>
 <meta name="description" content="Find the nearest Anytime Fitness in Singapore and track your lifts. Unofficial.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#ffd60a"><meta name="apple-mobile-web-app-title" content="Rack Atlas">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
-<link rel="stylesheet" href="app.css?v=793b5c8994d7">
+<link rel="stylesheet" href="app.css?v=44e406fe83c1">
 <script>try{var t=JSON.parse(localStorage.getItem("aft-theme"));if(t==="dark"||t==="light")document.documentElement.dataset.mode=t}catch(e){}</script>
 </head><body>
 <header class="top"><a class="logo" href="#outlets">Rack Atlas</a>
@@ -37,6 +37,7 @@
   <div class="logband"><div class="inner">
     <div class="loghead"><div><h1 id="logtitle">Log a set</h1><p id="target"></p></div>
       <div class="rest"><output id="clock">1:30</output><div><button id="restgo">Start rest</button><select id="restlen" aria-label="Rest length"><option value="30">0:30</option><option value="60">1:00</option><option value="90">1:30</option><option value="120">2:00</option><option value="180">3:00</option><option value="240">4:00</option><option value="300">5:00</option></select><button id="more30" hidden>+30 sec</button></div></div></div>
+    <div id="iv" hidden></div>
     <svg id="bar" viewBox="0 0 900 190" role="img" aria-label="Loaded barbell"></svg><p id="plates"></p>
   </div></div>
   <div class="band rband"><div id="routine"></div></div>
@@ -47,11 +48,12 @@
         <label>Exercise<span class="fs"><select id="f-ex"></select><button type="button" class="fsb" data-act="find" data-id="f-ex" tabindex="-1" aria-hidden="true"></button></span></label></div>
       <div class="row">
         <div class="step"><div class="wl"><label for="f-w" id="f-wl">Weight (kg)</label><button type="button" id="maxbtn" data-act="max" aria-pressed="false" hidden>Set as max</button></div><div><button type="button" data-step="w-" aria-label="Less weight">−</button><input id="f-w" inputmode="decimal"><button type="button" id="wplus" data-step="w+" aria-label="More weight">+</button></div></div>
-        <div class="step"><label for="f-r">Reps</label><div><button type="button" data-step="r-" aria-label="Fewer reps">−</button><input id="f-r" inputmode="numeric"><button type="button" data-step="r+" aria-label="More reps">+</button></div></div>
+        <div class="step"><label for="f-r" id="f-rl">Reps</label><div><button type="button" data-step="r-" aria-label="Fewer reps">−</button><input id="f-r" inputmode="numeric"><button type="button" data-step="r+" aria-label="More reps">+</button></div></div>
       </div>
+      <div id="lvrow" class="row" hidden><label><span id="f-lvl">Incline (%)</span><input id="f-lv" inputmode="decimal" placeholder="Optional"></label></div><p id="pace" class="quiet"></p>
       <p id="err" role="alert"></p>
       <div class="row saverow">
-        <label>Effort<select id="f-e"><option value="">Not rated</option><option value="6">RPE 6, 4 left</option><option value="7">RPE 7, 3 left</option><option value="8">RPE 8, 2 left</option><option value="9">RPE 9, 1 left</option><option value="10">RPE 10, nothing left</option><option value="W">Warm-up set</option></select></label>
+        <label id="effort">Effort<select id="f-e"><option value="">Not rated</option><option value="6">RPE 6, 4 left</option><option value="7">RPE 7, 3 left</option><option value="8">RPE 8, 2 left</option><option value="9">RPE 9, 1 left</option><option value="10">RPE 10, nothing left</option><option value="W">Warm-up set</option></select></label>
         <button class="go" id="save">Log set</button></div>
       <div id="ss-row"><span class="fs"><select id="ss-add" aria-label="Superset"></select><button type="button" class="fsb" data-act="find" data-id="ss-add" tabindex="-1" aria-hidden="true"></button></span></div>
       <button type="button" class="ghost" id="cancel" hidden>Cancel edit</button>
@@ -64,7 +66,7 @@
     <div class="opts">
       <details id="newex"><summary>Add or edit your own exercises</summary><div class="form">
         <label>Name<input id="x-name" maxlength="40"></label>
-        <div class="row"><label>Muscle group<select id="x-m"></select></label><label>Equipment<select id="x-t"><option value="machine">Machine</option><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="cable">Cable</option><option value="body">Bodyweight</option></select></label></div>
+        <div class="row"><label>Muscle group<select id="x-m"></select></label><label>Equipment<select id="x-t"><option value="machine">Machine</option><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="cable">Cable</option><option value="body">Bodyweight</option><option value="hold">Hold for time</option><option value="cardio">Cardio</option></select></label></div>
         <div class="btns" style="margin:0"><button type="button" class="ghost" id="x-add">Add exercise</button><button type="button" class="ghost" id="x-stop" data-act="xstop" hidden>Cancel</button></div></div><ul id="x-own" class="rlist"></ul></details>
       <details id="tune"><summary>Overload rule for this exercise</summary>
         <p class="quiet">Hit the top of the rep range on every working set and the target weight goes up.</p>
@@ -81,10 +83,11 @@
 <section id="v-feedback" hidden></section>
 </main>
 <footer><div class="inner"><p id="fb-go" hidden><a href="#feedback">Send feedback about this app</a></p><p id="source"></p><p>Unofficial personal tracker. Not affiliated with Anytime Fitness.</p></div></footer>
+<dialog id="ivd" aria-labelledby="iv-x"><div class="ivtop"><h2 id="iv-x"></h2><button type="button" data-act="ivmin">Hide</button></div><div class="ivmid"><p id="iv-ph" aria-live="assertive"></p><output id="iv-t" aria-live="off"></output><p id="iv-i"></p><div id="iv-dots" aria-hidden="true"></div><p id="iv-nx"></p></div><div class="ivbar" aria-hidden="true"><i id="iv-bar"></i></div><div class="ivbtn"><button type="button" id="iv-p" class="main" data-act="ivhold">Pause</button><button type="button" id="iv-s" data-act="ivskip"></button><button type="button" id="iv-f" data-act="ivend">Finish</button></div></dialog>
 <dialog id="finder" aria-labelledby="fd-t"><div class="fdh"><h2 id="fd-t"></h2><button type="button" class="ghost" data-act="findx">Close</button></div><input id="fd-q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-labelledby="fd-t"><div id="fd-list"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="config.js?v=793b5c8994d7"></script>
-<script src="cloud.js?v=793b5c8994d7"></script>
-<script src="app.js?v=793b5c8994d7"></script>
-<script src="site.js?v=793b5c8994d7"></script>
+<script src="config.js?v=44e406fe83c1"></script>
+<script src="cloud.js?v=44e406fe83c1"></script>
+<script src="app.js?v=44e406fe83c1"></script>
+<script src="site.js?v=44e406fe83c1"></script>
 </body></html>
