@@ -215,18 +215,27 @@ const capOf = (x, g) => +P.caps?.[g + '|' + x] || null;
 const capped = x => ['machine', 'cable', 'dumbbell'].includes(EX[x]?.[2]);
 const atCap = s => { const k = capped(s.x) && capOf(s.x, s.g); return !!k && Math.abs(s.w - k) < .06; };
 /* Double progression, preferring the last session at the same outlet because machines differ. */
+/* Stuck: four sessions since the weight last came down, and none of the last three beat the first of them. More weight, more
+   reps on the best set or more reps in total at the same weight all count as better. Without the "since" part, the lighter
+   sessions of a rebuild look like more failures and the target would fall every time. */
+const plateau = l => {
+  const m = l.map(s => { const w = Math.max(...s.map(i => i.w)), at = s.filter(i => i.w === w).map(i => i.r); return { w, v: Math.max(...s.map(i => i.w * (1 + i.r / 30))), n: at.reduce((a, b) => a + b, 0) }; });
+  let i = m.length - 1; while (i > 0 && m[i].w > m[i - 1].w * .96) i--; const f = m.slice(i).slice(-4);
+  return f.length === 4 && f[3].w > 0 && !f.slice(1).some(s => s.v > f[0].v + .01 || (s.w === f[0].w && s.n > f[0].n));
+};
 const target = (x, g) => {
   const today = dayOf(), all = sessions(x).filter(l => l[0].d < today); if (!all.length) return null;
   const fixed = ['barbell', 'dumbbell', 'body'].includes(EX[x]?.[2]);
   const here = all.filter(l => l[0].g === g), use = fixed || !here.length ? all : here, last = use[use.length - 1], R = rule(x);
   const w = Math.max(...last.map(s => s.w)), work = last.filter(s => s.w === w), low = Math.min(...work.map(s => s.r));
-  const four = use.slice(-4).map(l => e1(top(l).w, top(l).r)), flat = four.length === 4 && w > 0 && Math.max(...four.slice(1)) <= four[0];
+  const lighter = Math.round(w * .9 / R.inc) * R.inc, weeks = Math.floor((parseDay(today) - parseDay(all[all.length - 1][0].d)) / 6048e5);
   const base = { last, w, elsewhere: !fixed && !here.length };
   const cap = capped(x) ? capOf(x, g) : null;
+  if (weeks >= 4 && lighter > 0 && lighter < w) return { ...base, w: cap ? Math.min(cap, lighter) : lighter, r: R.hi, why: `It’s been ${weeks} weeks, so start about 10% lighter and build back up.` };
   if (cap && w > cap + .06) return { ...base, w: cap, r: R.hi, why: 'This one tops out at ' + wt(cap) + ', lighter than last time, so go for reps.' };
   if (cap && w > cap - .06) return { ...base, w: cap, r: low + 1, why: 'That’s the max weight here, so add a rep instead.' + (low >= 20 ? ' Past 20 reps, try slower reps, one side at a time or a harder exercise.' : '') };
-  if (flat) return { ...base, stall: true, w: Math.round(w * .9 / R.inc) * R.inc, r: R.hi, why: 'No gain over your last three sessions, so drop about 10% and rebuild.' };
   if (low >= R.hi) return { ...base, w: cap ? Math.min(cap, w + R.inc) : w + R.inc, r: R.lo, why: 'You hit ' + R.hi + ' reps on every top set, so go up' + (cap && w + R.inc >= cap ? ' to the max weight here.' : '.') };
+  if (plateau(use) && lighter > 0 && lighter < w) return { ...base, stall: true, w: lighter, r: R.hi, why: 'No gain over your last three sessions, so drop about 10% and rebuild.' };
   return { ...base, r: Math.max(R.lo, Math.min(R.hi, low + 1)), why: 'Same weight, one more rep than last time.' };
 };
 const km = (a, b) => { const k = Math.PI / 180, x = (b.lng - a.lng) * k * Math.cos((a.lat + b.lat) / 2 * k), y = (b.lat - a.lat) * k; return 6371 * Math.hypot(x, y); };
@@ -451,7 +460,7 @@ const armOf = (k, n) => /curl|preacher/i.test(n) ? 'bicep biceps' : /tricep|dip|
 let FD = null;
 const findOpen = id => {
   const el = $(id), gym = /gym/.test(id), last = {}; if (!gym) for (const s of sets) if (s.e !== 'W') last[s.x] = s;
-  FD = { id, gym, l: [...el.options].filter(o => o.value).map(o => { const k = o.value, g = gym && byId[k], x = !gym && EX[k], h = o.parentNode.label || '';
+  FD = { id, gym, l: [...el.options].filter(o => o.value).map(o => { const k = o.value, g = gym && byId[k], x = !gym && (EX[k] || [o.textContent, '', '']), h = o.parentNode.label || '';
     return { k, h, m: x ? x[1] : '', n: o.textContent, s: g ? [g.addr, mrt(g)].filter(Boolean).join('. ') : last[k] ? `Last ${lift(last[k])}, ${niceDay(last[k].d)}` : '', t: (o.textContent + ' ' + (g ? `${g.addr} ${g.area || ''} ${g.postal || ''} ${g.mrt?.[0] || ''}` : `${x[1]} ${x[2] === 'body' ? 'bodyweight' : x[2]} ${ALSO[x[1]] || ''} ${ALIAS[k] || ''} ${x[1] === 'Arms' ? armOf(k, x[0]) : ''}`)).toLowerCase() }; }) };
   $('fd-t').textContent = gym ? 'Choose an outlet' : id === 'ss-add' ? 'Superset with' : 'Choose an exercise'; $('fd-q').placeholder = gym ? 'Type a name, street or MRT' : 'Type a name, muscle or machine'; $('fd-q').value = ''; findList(); $('finder').showModal(); $('fd-list').scrollTop = 0; $('fd-q').focus();
 };
@@ -459,7 +468,7 @@ const findList = () => {
   const q = $('fd-q').value.trim(), w = q.toLowerCase().split(/[\s-]+/).filter(Boolean), cur = $(FD.id)?.value, seen = new Set(), at = i => { const n = i.n.toLowerCase(); return n.startsWith(w[0]) ? 2 : n.includes(' ' + w[0]) ? 1 : 0; };
   const l = w.length ? FD.l.filter(i => w.every(x => i.t.includes(x)) && !seen.has(i.k) && seen.add(i.k)).sort((a, b) => at(b) - at(a)) : FD.l; let h = '';
   $('fd-list').innerHTML = l.map(i => (!w.length && i.h !== h ? `<h3>${esc(h = i.h)}</h3>` : '') + `<button type="button" data-act="found" data-id="${esc(i.k)}"${i.k === cur ? ' aria-current="true"' : ''}><b>${esc(i.n)}</b>${w.length && i.m ? `<small>${esc([i.m, i.s].filter(Boolean).join('. '))}</small>` : i.s ? `<small>${esc(i.s)}</small>` : ''}</button>`).join('')
-    + (w.length && !l.length ? `<p>${FD.gym ? 'No outlet matches that.' : 'No exercise matches that.'}</p>` : '') + (w.length && !FD.gym && !l.some(i => i.n.toLowerCase() === q.toLowerCase()) ? `<button type="button" class="own" data-act="findnew"><b>Add “${esc(q)}” as your own exercise</b></button>` : '');
+    + (w.length && !l.length ? `<p>${FD.gym ? 'No outlet matches that.' : 'No exercise matches that.'}</p>` : '') + (w.length && !FD.gym && FD.id !== 'p-ex' && !l.some(i => i.n.toLowerCase() === q.toLowerCase()) ? `<button type="button" class="own" data-act="findnew"><b>Add “${esc(q)}” as your own exercise</b></button>` : '');
 };
 $('fd-q').addEventListener('input', () => { findList(); $('fd-list').scrollTop = 0; });
 $('fd-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (e.target.value.trim()) $('fd-list').querySelector('[data-act=found]')?.click(); } });
@@ -561,12 +570,13 @@ const stopRest = () => { clearInterval(restTick); restTick = 0; LS.set('aft-rest
 const startRest = at => { clearInterval(restTick); try { audio ||= new AudioContext(); audio.resume(); } catch {} restEnd = at || Date.now() + $('restlen').value * 1000; LS.set('aft-restend', restEnd); document.querySelector('.rest').classList.add('on'); $('more30').hidden = $('mini').hidden = false; $('restlen').hidden = true; $('restgo').textContent = 'Stop rest'; restTick = setInterval(tick, 250); stayOn(true); tick(); };
 
 /* ---------- progress ---------- */
-const IMPORT = () => `<details id="imp"><summary>Import from Strong, Hevy or a CSV</summary><p class="quiet">Export your history there, open the file and paste everything here. Importing the same rows twice adds nothing.</p><textarea id="i-csv" rows="5" aria-label="CSV text"></textarea><div class="row"><label>Outlet, if the file has none<select id="i-gym"><option value="">Leave blank</option>${gyms.map(g => `<option value="${esc(g.id)}" ${g.id === P.home ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><label>Weights in the file<select id="i-u"><option>kg</option><option>lb</option></select></label></div><button data-act="import">Import</button></details>`;
+const IMPORT = () => `<details id="imp"><summary>Import from Strong, Hevy or a CSV</summary><p class="quiet">Export your history there, open the file and paste everything here. Importing the same rows twice adds nothing.</p><textarea id="i-csv" rows="5" aria-label="CSV text"></textarea><div class="row"><label>Outlet, if the file has none<span class="fs"><select id="i-gym"><option value="">Leave blank</option>${gyms.map(g => `<option value="${esc(g.id)}" ${g.id === P.home ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select><button type="button" class="fsb" data-act="find" data-id="i-gym" tabindex="-1" aria-hidden="true"></button></span></label><label>Weights in the file<select id="i-u"><option>kg</option><option>lb</option></select></label></div><button data-act="import">Import</button></details>`;
 const calendar = () => {
   const n = {}; for (const s of sets) if (s.e !== 'W') n[s.d] = (n[s.d] || 0) + 1; for (const g in visits) for (const d of visits[g]) n[d] ||= 1;
   const W = 26, t = new Date(), mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7 - (W - 1) * 7), today = dayOf(); let h = '', wk = [];
   for (let i = 0; i < W * 7; i++) { const d = dayOf(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)), c = n[d] || 0; if (i % 7 === 0) wk.push(0); if (c) wk[wk.length - 1]++; h += d > today ? '<i class="f"></i>' : `<i ${c ? `data-cal="${d}" ` : ''}class="l${c ? Math.min(3, Math.ceil(c / 6)) : 0}" title="${niceDay(d)}: ${c} ${c === 1 ? 'set' : 'sets'}"></i>`; }
-  let k = wk.length - 1, run = 0; if (!wk[k]) k--; while (k >= 0 && wk[k]) { run++; k--; }
+  /* Counted from every day on record, not just the weeks drawn. */
+  const on = new Set(Object.keys(n).filter(d => d <= today).map(d => { const x = parseDay(d); return dayOf(new Date(x.getFullYear(), x.getMonth(), x.getDate() - (x.getDay() + 6) % 7)); })); let k = on.has(dayOf(monday())) ? 0 : 1, run = 0; while (on.has(dayOf(monday(k)))) { run++; k++; }
   const month = Object.keys(n).filter(d => d.slice(0, 7) === today.slice(0, 7)).length;
   return { h, t: `${month} training ${month === 1 ? 'day' : 'days'} this month${run > 1 ? `, ${run} weeks in a row` : ''}` };
 };
@@ -585,7 +595,8 @@ const parseCsv = (txt, gym, u) => {
     if (a.length < 3) continue; const f = i => (i < 0 ? '' : (a[i] || '').trim().replace(/^'(?=[=+\-@])/, '')), nm = f(I.x), raw = f(I.d);
     const iso = raw.match(/^(\d{4})-(\d\d)-(\d\d)/), D2 = iso ? null : new Date(raw), d = iso ? iso[0] : isNaN(D2) ? '' : dayOf(D2), rr = +f(I.r), w0 = f(I.w) === '' ? 0 : num(f(I.w));
     if (!nm || !d || !(rr >= 1) || w0 == null || w0 > 1500) { bad++; continue; }
-    let x = null; for (const v of flip(nm)) x ||= names[norm(v)] || null; x ||= ALIAS[norm(nm)] || null;
+    /* Your own name for it first, so importing the same file again lands on the same exercise. */
+    let x = names[norm(nm)] || null; for (const v of flip(nm)) x ||= names[norm(v)] || null; x ||= ALIAS[norm(nm)] || null;
     if (!x) { let h = 0; for (const ch of norm(nm)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; x = 'ci' + h.toString(36); names[norm(nm)] = x; const t = /barbell/i.test(nm) ? 'barbell' : /dumbbell/i.test(nm) ? 'dumbbell' : /cable/i.test(nm) ? 'cable' : 'machine', m = /curl|tricep|bicep|skull/i.test(nm) && !/leg/i.test(nm) ? 'Arms' : /squat|leg|calf|glute|lunge|hip/i.test(nm) ? 'Legs' : /row|pull|lat|back|deadlift/i.test(nm) ? 'Back' : /shoulder|raise|delt|overhead/i.test(nm) ? 'Shoulders' : /crunch|plank|ab|core/i.test(nm) ? 'Core' : 'Chest'; custom[x] = [nm.slice(0, 40), m, t, 8, 12, 2.5]; }
     const w = +((/lb/i.test(f(I.wu)) || (lbs && I.wu < 0) ? w0 / LB : w0)).toFixed(3), on = f(I.g), g = Object.values(byId).find(o => o.name.toLowerCase() === on.toLowerCase() || o.id === on)?.id || gym, key = [d, x, w, rr].join('_'); seen[key] = (seen[key] || 0) + 1;
     const e = f(I.k), id = ('i' + key + '_' + seen[key]).replace(/\./g, 'p'); (out['m-' + d.slice(0, 7)] ||= {})[id] = { t: +parseDay(d) + n, d, g, x, w, r: Math.round(rr), e: /warm|^w$/i.test(e) ? 'W' : /^([6-9]|10)$/.test(e) ? e : '', n: f(I.n).slice(0, 120), ...(f(I.p) ? { p: (/^\d{1,3}$/.test(f(I.p)) ? d + '_' : '') + f(I.p).replace(/[^\w-]/g, '').slice(0, 28) } : {}) }; n++;
@@ -631,7 +642,7 @@ const progress = () => {
     return;
   }
   v.innerHTML = `<div class="band">${tabs}<h1>${esc(EX[px]?.[0] || px)}</h1>
-    <div class="row pick" style="margin-top:18px"><label>Exercise<select id="p-ex">${used.map(k => `<option value="${esc(k)}" ${k === px ? 'selected' : ''}>${esc(EX[k]?.[0] || k)}</option>`).join('')}</select></label><label>Period<select id="p-range"><option value="0">All time</option><option value="90">Last 90 days</option><option value="365">Last year</option></select></label></div>
+    <div class="row pick" style="margin-top:18px"><label>Exercise<span class="fs"><select id="p-ex">${used.map(k => `<option value="${esc(k)}" ${k === px ? 'selected' : ''}>${esc(EX[k]?.[0] || k)}</option>`).join('')}</select><button type="button" class="fsb" data-act="find" data-id="p-ex" tabindex="-1" aria-hidden="true"></button></span></label><label>Period<select id="p-range"><option value="0">All time</option><option value="90">Last 90 days</option><option value="365">Last year</option></select></label></div>
     <dl class="stats" style="margin-bottom:26px"><div><dt>Best set</dt><dd>${lift(b)}<small>${niceDay(b.d)}, ${esc(byId[b.g]?.name || 'unknown outlet')}</small></dd></div>${body ? '' : `<div><dt>Estimated one-rep max</dt><dd>${Math.round(show(val(b)))} ${unit()}<small>${bw ? (val(b) / bw.v).toFixed(2) + '× bodyweight, ' : ''}Epley formula</small></dd></div><div><dt>Heaviest lifted</dt><dd>${wt(hv.w)}<small>for ${hv.r}, ${niceDay(hv.d)}</small></dd></div>`}<div><dt>Since your first session</dt><dd>${gain >= 0 ? '+' : '−'}${body ? Math.abs(gain) + ' reps' : Math.abs(Math.round(show(gain))) + ' ' + unit()}<small>${ss.length} ${ss.length === 1 ? 'session' : 'sessions'}</small></dd></div></dl>
     <h3>${body ? 'Best reps each session' : 'Best estimated max each session, ' + unit()}</h3><div class="chart"><svg id="chart" role="img" aria-label="Line chart. The sessions are listed below."></svg><div id="tip" hidden></div></div>
     ${body ? '' : `<label class="pick" style="margin-top:14px">Goal max (${unit()})<input id="p-goal" inputmode="decimal" value="${goal ? show(goal) : ''}" placeholder="Draws a line to chase"></label>`}</div>
