@@ -34,10 +34,11 @@ if (!cfg?.firebase) {
     ask: (uid, n, to, toName) => setDoc(link(pair(uid, to)), { users: [uid, to].sort(), names: { [uid]: n, [to]: toName }, from: uid, ok: false, no: false, at: Date.now() }),
     answer: (id, ok) => updateDoc(link(id), { ok, no: !ok }),
     drop: id => deleteDoc(link(id)),
-    leave: async uid => {
+    /* `known` is what the app already has on screen. A read can briefly come back empty, and nothing may be left behind. */
+    leave: async (uid, known = {}) => {
       await deleteDoc(doc(db, 'invites', uid)).catch(() => {});
-      const s = await getDoc(share(uid)); if (s.exists()) { const b = writeBatch(db); b.delete(nameDoc(s.data().name)); b.delete(share(uid)); await b.commit(); }
-      for (const d of (await getDocs(mine(uid))).docs) await deleteDoc(d.ref);
+      const s = await getDoc(share(uid)), n = s.data()?.name || known.name; if (n) { const b = writeBatch(db); b.delete(nameDoc(n)); b.delete(share(uid)); await b.commit(); }
+      for (const i of new Set([...(await getDocs(mine(uid))).docs.map(d => d.id), ...known.links || []])) await deleteDoc(link(i)).catch(e => { if (e?.code !== 'permission-denied') throw e; });
     }
   };
   window.rackCloud = {
@@ -49,11 +50,11 @@ if (!cfg?.firebase) {
     forgot: m => sendPasswordResetEmail(auth, m),
     signOut: () => signOut(auth),
     /* Deleting the lifts first would lose them if the sign-in turned out to be too old to delete, so check its age before. */
-    erase: async () => {
+    erase: async known => {
       const u = auth.currentUser;
       if (Date.now() - new Date(u.metadata.lastSignInTime) > 4 * 60e3) throw { code: 'auth/requires-recent-login' };
-      try { await friends.leave(u.uid); } catch (e) { if (e?.code !== 'permission-denied') throw e; }
-      for (const d of (await getDocs(log(u.uid))).docs) await deleteDoc(d.ref);
+      try { await friends.leave(u.uid, known); } catch (e) { if (e?.code !== 'permission-denied') throw e; }
+      for (const i of new Set([...(await getDocs(log(u.uid))).docs.map(d => d.id), ...known?.logs || []])) await deleteDoc(doc(log(u.uid), i));
       await deleteUser(u);
     },
     col: uid => ({
