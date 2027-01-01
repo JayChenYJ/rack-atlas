@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-version="be60b681745b"><head><meta charset="utf-8">
+<html lang="en" data-version="c394849ff4f2"><head><meta charset="utf-8">
 <title>Rack Atlas</title>
 <meta name="description" content="Find the nearest Anytime Fitness in Singapore and track your lifts. Unofficial.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#ffd60a"><meta name="apple-mobile-web-app-title" content="Rack Atlas">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
-<link rel="stylesheet" href="app.css?v=be60b681745b">
+<link rel="stylesheet" href="app.css?v=c394849ff4f2">
 <script>try{var t=JSON.parse(localStorage.getItem("aft-theme"));if(t==="dark"||t==="light")document.documentElement.dataset.mode=t}catch(e){}</script>
 </head><body>
 <header class="top"><a class="logo" href="#outlets">Rack Atlas</a>
@@ -43,8 +43,8 @@
   <div class="band two logform">
     <form id="setform" autocomplete="off">
       <div id="superset" hidden></div>
-      <div class="row"><label>Outlet<select id="f-gym"></select></label>
-        <label>Exercise<select id="f-ex"></select></label></div>
+      <div class="row"><label>Outlet<span class="fs"><select id="f-gym"></select><button type="button" class="fsb" data-act="find" data-id="f-gym" tabindex="-1" aria-hidden="true"></button></span></label>
+        <label>Exercise<span class="fs"><select id="f-ex"></select><button type="button" class="fsb" data-act="find" data-id="f-ex" tabindex="-1" aria-hidden="true"></button></span></label></div>
       <div class="row">
         <div class="step"><div class="wl"><label for="f-w" id="f-wl">Weight (kg)</label><button type="button" id="maxbtn" data-act="max" aria-pressed="false" hidden>Set as max</button></div><div><button type="button" data-step="w-" aria-label="Less weight">−</button><input id="f-w" inputmode="decimal"><button type="button" id="wplus" data-step="w+" aria-label="More weight">+</button></div></div>
         <div class="step"><label for="f-r">Reps</label><div><button type="button" data-step="r-" aria-label="Fewer reps">−</button><input id="f-r" inputmode="numeric"><button type="button" data-step="r+" aria-label="More reps">+</button></div></div>
@@ -53,7 +53,7 @@
       <div class="row saverow">
         <label>Effort<select id="f-e"><option value="">Not rated</option><option value="6">RPE 6, 4 left</option><option value="7">RPE 7, 3 left</option><option value="8">RPE 8, 2 left</option><option value="9">RPE 9, 1 left</option><option value="10">RPE 10, nothing left</option><option value="W">Warm-up set</option></select></label>
         <button class="go" id="save">Log set</button></div>
-      <div id="ss-row"><select id="ss-add" aria-label="Superset"></select></div>
+      <div id="ss-row"><span class="fs"><select id="ss-add" aria-label="Superset"></select><button type="button" class="fsb" data-act="find" data-id="ss-add" tabindex="-1" aria-hidden="true"></button></span></div>
       <button type="button" class="ghost" id="cancel" hidden>Cancel edit</button>
       <details id="backdate"><summary>Note, machine setup, units or another day</summary><div class="form">
         <label>Note<input id="f-n" maxlength="120" placeholder="Optional, for this set only"></label>
@@ -69,7 +69,7 @@
       <details id="tune"><summary>Overload rule for this exercise</summary>
         <p class="quiet">Hit the top of the rep range on every working set and the target weight goes up.</p>
         <div class="row three"><label>Reps from<input id="t-lo" inputmode="numeric"></label><label>Reps to<input id="t-hi" inputmode="numeric"></label><label>Add (kg)<input id="t-inc" inputmode="decimal"></label></div><label id="t-barl" style="margin-top:12px">Bar weight<select id="t-bar"><option value="20">20 kg (45 lb)</option><option value="15">15 kg (35 lb)</option><option value="10">10 kg (25 lb)</option></select></label></details>
-      <details id="mkr"><summary>Make your own routine</summary><label>Name<input id="r-name" maxlength="30" placeholder="Monday heavy"></label><div class="row acts" style="align-items:end"><label class="go2">Exercise<select id="r-ex"></select></label><button type="button" data-act="radd">Add</button></div><ul id="r-list" class="rlist"></ul><button type="button" class="ghost" data-act="rsave">Save routine</button><ul id="r-own" class="rlist"></ul></details>
+      <details id="mkr"><summary>Make your own routine</summary><label>Name<input id="r-name" maxlength="30" placeholder="Monday heavy"></label><div class="row acts" style="align-items:end"><label class="go2">Exercise<span class="fs"><select id="r-ex"></select><button type="button" class="fsb" data-act="find" data-id="r-ex" tabindex="-1" aria-hidden="true"></button></span></label><button type="button" data-act="radd">Add</button></div><ul id="r-list" class="rlist"></ul><button type="button" class="ghost" data-act="rsave">Save routine</button><ul id="r-own" class="rlist"></ul></details>
     </div>
   </div>
 </section>
@@ -80,9 +80,10 @@
 <section id="v-plan" hidden></section>
 </main>
 <footer><div class="inner"><p id="source"></p><p>Unofficial personal tracker. Not affiliated with Anytime Fitness.</p></div></footer>
+<dialog id="finder" aria-labelledby="fd-t"><div class="fdh"><h2 id="fd-t"></h2><button type="button" class="ghost" data-act="findx">Close</button></div><input id="fd-q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-labelledby="fd-t"><div id="fd-list"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="config.js?v=be60b681745b"></script>
-<script src="cloud.js?v=be60b681745b"></script>
-<script src="app.js?v=be60b681745b"></script>
-<script src="site.js?v=be60b681745b"></script>
+<script src="config.js?v=c394849ff4f2"></script>
+<script src="cloud.js?v=c394849ff4f2"></script>
+<script src="app.js?v=c394849ff4f2"></script>
+<script src="site.js?v=c394849ff4f2"></script>
 </body></html>

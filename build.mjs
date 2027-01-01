@@ -14,5 +14,5 @@ const html = rd('app/index.html', 'utf8').replace('<html lang="en">', `<html lan
   .replace('href="app.css"', `href="app.css?v=${v}"`).replace('<script src="app.js"></script>', ['config', 'cloud', 'app', 'site'].map(n => `<script src="${n}.js?v=${v}"></script>`).join('\n'));
 if (!html.includes('site.js')) throw new Error('index.html changed shape');
 wr(out + '/index.html', html); wr(out + '/version.json', JSON.stringify({ v })); wr(out + '/.nojekyll', '');
-wr(out + '/sw.js', rd('src/sw.js', 'utf8').replace('VERSION', v).replace('CORELIST', JSON.stringify(['./', ...['app.css', 'config.js', 'cloud.js', 'app.js', 'site.js'].map(f => f + '?v=' + v), 'outlets.json', 'map.json', 'postal.json', 'manifest.webmanifest'])));
+wr(out + '/sw.js', rd('src/sw.js', 'utf8').replace('VERSION', v).replace('CORELIST', JSON.stringify(['./', ...['app.css', 'config.js', 'cloud.js', 'app.js', 'site.js', 'outlets.json', 'map.json', 'postal.json'].map(f => f + '?v=' + v), 'manifest.webmanifest'])));
 console.log('built', out, v);

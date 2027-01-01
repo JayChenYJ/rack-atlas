@@ -71,18 +71,26 @@ export class Post extends DurableObject {
     const me = this.who(token), sql = this.ctx.storage.sql; if (!me) return 401;
     const s = await this.read(token, 'share/' + me, 'name', 'days.extra'); if (!s?.name) return 401;
     const x = s.days?.extra, on = !gone && Array.isArray(x?.push) && x.push.length;
-    sql.exec('DELETE FROM later WHERE uid = ?', me); sql.exec('DELETE FROM people WHERE uid = ? OR t < ?', me, Date.now() - 60 * 864e5);
+    sql.exec(on ? "DELETE FROM later WHERE uid = ? AND i <> 'rest'" : 'DELETE FROM later WHERE uid = ?', me); sql.exec('DELETE FROM people WHERE uid = ? OR t < ?', me, Date.now() - 60 * 864e5);
     if (on) {
       sql.exec('INSERT INTO people VALUES (?, ?, ?, ?, ?)', me, s.name, JSON.stringify(x.push.slice(0, 4)), JSON.stringify(x.mute || []), Date.now());
       for (const r of list) sql.exec('INSERT OR REPLACE INTO later VALUES (?, ?, ?, ?)', me, r.i, r.t, JSON.stringify({ k: r.k, n: s.name, ...(r.k === 'remind' ? { g: r.g, at: r.at } : { need: r.need, run: r.run }) }));
     }
     await this.wake(); return 200;
   }
+  /* One rest timer per person, for the phone that asked. Zero calls it off. */
+  async rest(token, { at, e }) {
+    const me = this.who(token), sql = this.ctx.storage.sql; if (!me) return 401;
+    const s = await this.read(token, 'share/' + me, 'name', 'days.extra'); if (!s?.name) return 401;
+    sql.exec("DELETE FROM later WHERE uid = ? AND i = 'rest'", me);
+    if (at) { const p = s.days?.extra?.push, sub = Array.isArray(p) && p.find(x => x?.e === e); if (!sub) return 403; sql.exec("INSERT INTO later VALUES (?, 'rest', ?, ?)", me, at, JSON.stringify({ k: 'rest', n: s.name, sub })); }
+    await this.wake(); return 200;
+  }
   async wake() { const t = this.ctx.storage.sql.exec('SELECT MIN(t) AS t FROM later').one().t; if (t) await this.ctx.storage.setAlarm(Math.max(t, Date.now() + 500)); else await this.ctx.storage.deleteAlarm(); }
   async alarm() {
     const sql = this.ctx.storage.sql, now = Date.now(), due = sql.exec('SELECT later.uid, i, later.t, body, subs FROM later LEFT JOIN people ON people.uid = later.uid WHERE later.t <= ? ORDER BY later.t LIMIT 10', now).toArray();
     for (const r of due) sql.exec('DELETE FROM later WHERE uid = ? AND i = ?', r.uid, r.i);
-    await Promise.all(due.filter(r => r.subs && now - r.t < 36e5).map(r => this.all(JSON.parse(r.subs), r.body, 3600)));
+    await Promise.all(due.map(r => { const { sub, ...b } = JSON.parse(r.body); return sub ? now - r.t < 6e4 && this.all([sub], JSON.stringify(b), 60) : r.subs && now - r.t < 36e5 && this.all(JSON.parse(r.subs), r.body, 3600); }));
     await this.wake();
   }
   async post(s, body, ttl) {
@@ -104,10 +112,11 @@ export default {
     const post = env.POST.get(env.POST.idFromName('one'));
     if (req.method === 'GET' && at === '/key') return say(200, await post.key());
     if (req.method === 'GET') return say(200, 'Rack Atlas notifications are running.');
-    if (req.method !== 'POST' || !['/send', '/plan'].includes(at)) return say(404);
+    if (req.method !== 'POST' || !['/send', '/plan', '/rest'].includes(at)) return say(404);
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), text = await req.text(); let m; try { m = text.length < 8000 && JSON.parse(text); } catch {}
     if (!token || token.length > 5000) return say(400);
     if (at === '/plan') { if (!Array.isArray(m?.list) || m.list.length > 20 || !m.list.every(fine)) return say(400); try { return say(await post.plan(token, m.list, m.gone === true)); } catch { return say(502); } }
+    if (at === '/rest') { if (!(m?.at === 0 || Number.isInteger(m?.at) && m.at > Date.now() && m.at < Date.now() + 9e5 && typeof m.e === 'string' && m.e.length < 2000)) return say(400); try { return say(await post.rest(token, m)); } catch { return say(502); } }
     if (!valid(m)) return say(400);
     try { return say(await post.send(token, m)); } catch { return say(502); }
   }

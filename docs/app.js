@@ -2,6 +2,7 @@
 /* ---------- basics ---------- */
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const VER = document.documentElement.dataset.version ? '?v=' + document.documentElement.dataset.version : '';
 const pad = n => String(n).padStart(2, '0');
 const dayOf = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -19,7 +20,13 @@ const BASE = {
   pendulum: ['Pendulum squat', 'Legs', 'machine', 8, 12, 5], beltsquat: ['Belt squat', 'Legs', 'machine', 8, 12, 5], smithsquat: ['Smith machine squat', 'Legs', 'machine', 8, 12, 5], split: ['Bulgarian split squat', 'Legs', 'dumbbell', 8, 12, 2], lunge: ['Walking lunge', 'Legs', 'dumbbell', 8, 12, 2], glutedrive: ['Hip thrust machine', 'Legs', 'machine', 8, 12, 5], abduct: ['Hip abduction', 'Legs', 'machine', 12, 20, 5],
   deadlift: ['Deadlift', 'Back', 'barbell', 3, 6, 5], row: ['Barbell row', 'Back', 'barbell', 6, 10, 2.5], pulldown: ['Lat pulldown', 'Back', 'cable', 8, 12, 5], cablerow: ['Seated cable row', 'Back', 'cable', 8, 12, 5], pullup: ['Pull-up', 'Back', 'body', 5, 10, 2.5], dbrow: ['Dumbbell row', 'Back', 'dumbbell', 8, 12, 2], tbar: ['T-bar row', 'Back', 'machine', 8, 12, 5], machrow: ['Chest-supported row machine', 'Back', 'machine', 8, 12, 5], backext: ['Back extension', 'Back', 'body', 10, 15, 2.5],
   ohp: ['Overhead press', 'Shoulders', 'barbell', 5, 8, 2.5], dbpress: ['Dumbbell shoulder press', 'Shoulders', 'dumbbell', 8, 12, 2], lateral: ['Lateral raise', 'Shoulders', 'dumbbell', 12, 20, 1], facepull: ['Face pull', 'Shoulders', 'cable', 12, 20, 2.5], machpress: ['Shoulder press machine', 'Shoulders', 'machine', 8, 12, 5], reardelt: ['Rear delt fly', 'Shoulders', 'machine', 12, 20, 2.5],
-  curl: ['Barbell curl', 'Arms', 'barbell', 8, 12, 2.5], dbcurl: ['Dumbbell curl', 'Arms', 'dumbbell', 8, 12, 1], pushdown: ['Triceps pushdown', 'Arms', 'cable', 10, 15, 2.5], hammer: ['Hammer curl', 'Arms', 'dumbbell', 8, 12, 1], preacher: ['Preacher curl', 'Arms', 'machine', 8, 12, 2.5], overtri: ['Overhead triceps extension', 'Arms', 'cable', 10, 15, 2.5], dip: ['Dip', 'Arms', 'body', 6, 12, 2.5], crunch: ['Cable crunch', 'Core', 'cable', 10, 15, 5], legraise: ['Hanging leg raise', 'Core', 'body', 8, 15, 2.5]
+  curl: ['Barbell curl', 'Arms', 'barbell', 8, 12, 2.5], dbcurl: ['Dumbbell curl', 'Arms', 'dumbbell', 8, 12, 1], pushdown: ['Triceps pushdown', 'Arms', 'cable', 10, 15, 2.5], hammer: ['Hammer curl', 'Arms', 'dumbbell', 8, 12, 1], preacher: ['Preacher curl', 'Arms', 'machine', 8, 12, 2.5], overtri: ['Overhead triceps extension', 'Arms', 'cable', 10, 15, 2.5], dip: ['Dip', 'Arms', 'body', 6, 12, 2.5], crunch: ['Cable crunch', 'Core', 'cable', 10, 15, 5], legraise: ['Hanging leg raise', 'Core', 'body', 8, 15, 2.5],
+  incdb: ['Incline dumbbell press', 'Chest', 'dumbbell', 8, 12, 2], incmach: ['Incline chest press machine', 'Chest', 'machine', 8, 12, 5], smithbench: ['Smith machine bench press', 'Chest', 'machine', 8, 12, 5], decline: ['Decline bench press', 'Chest', 'barbell', 6, 10, 2.5], dbfly: ['Dumbbell fly', 'Chest', 'dumbbell', 10, 15, 2],
+  chinup: ['Chin-up', 'Back', 'body', 5, 10, 2.5], closepull: ['Close-grip lat pulldown', 'Back', 'cable', 8, 12, 5], straightarm: ['Straight-arm pulldown', 'Back', 'cable', 10, 15, 2.5], onecable: ['Single-arm cable row', 'Back', 'cable', 8, 12, 2.5], pullover: ['Pullover machine', 'Back', 'machine', 8, 12, 5], rackpull: ['Rack pull', 'Back', 'barbell', 3, 6, 5], sumo: ['Sumo deadlift', 'Back', 'barbell', 3, 6, 5], shrug: ['Dumbbell shrug', 'Back', 'dumbbell', 10, 15, 2],
+  goblet: ['Goblet squat', 'Legs', 'dumbbell', 8, 12, 2], dbrdl: ['Dumbbell Romanian deadlift', 'Legs', 'dumbbell', 8, 12, 2], stepup: ['Step-up', 'Legs', 'dumbbell', 8, 12, 2], smithlunge: ['Smith machine split squat', 'Legs', 'machine', 8, 12, 5], seatcurl: ['Seated leg curl', 'Legs', 'machine', 10, 15, 5], lyingcurl: ['Lying leg curl', 'Legs', 'machine', 10, 15, 5], seatcalf: ['Seated calf raise', 'Legs', 'machine', 10, 15, 5], adduct: ['Hip adduction', 'Legs', 'machine', 12, 20, 5], kickmach: ['Glute kickback machine', 'Legs', 'machine', 10, 15, 5], cablekick: ['Cable glute kickback', 'Legs', 'cable', 10, 15, 2.5],
+  arnold: ['Arnold press', 'Shoulders', 'dumbbell', 8, 12, 2], smithohp: ['Smith machine shoulder press', 'Shoulders', 'machine', 8, 12, 5], cablelat: ['Cable lateral raise', 'Shoulders', 'cable', 12, 20, 1.25], machlat: ['Lateral raise machine', 'Shoulders', 'machine', 12, 20, 2.5], frontraise: ['Front raise', 'Shoulders', 'dumbbell', 10, 15, 1], dbrear: ['Dumbbell rear delt fly', 'Shoulders', 'dumbbell', 12, 20, 1], upright: ['Upright row', 'Shoulders', 'cable', 10, 15, 2.5],
+  ezcurl: ['EZ-bar curl', 'Arms', 'barbell', 8, 12, 2.5, 10], cablecurl: ['Cable curl', 'Arms', 'cable', 10, 15, 2.5], inccurl: ['Incline dumbbell curl', 'Arms', 'dumbbell', 8, 12, 1], conc: ['Concentration curl', 'Arms', 'dumbbell', 8, 12, 1], machcurl: ['Biceps curl machine', 'Arms', 'machine', 8, 12, 2.5], closebench: ['Close-grip bench press', 'Arms', 'barbell', 6, 10, 2.5], skull: ['Skull crusher', 'Arms', 'barbell', 8, 12, 2.5, 10], dbtri: ['Dumbbell triceps extension', 'Arms', 'dumbbell', 8, 12, 1], machtri: ['Triceps extension machine', 'Arms', 'machine', 10, 15, 2.5], machdip: ['Seated dip machine', 'Arms', 'machine', 8, 12, 5],
+  crunchmach: ['Ab crunch machine', 'Core', 'machine', 10, 15, 5], torso: ['Torso rotation machine', 'Core', 'machine', 10, 15, 5], woodchop: ['Cable woodchop', 'Core', 'cable', 10, 15, 2.5], situp: ['Decline sit-up', 'Core', 'body', 10, 20, 2.5], kneeraise: ['Captain’s chair knee raise', 'Core', 'body', 10, 20, 2.5], abwheel: ['Ab wheel rollout', 'Core', 'body', 8, 15, 2.5]
 };
 const MUSCLES = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'];
 
@@ -196,6 +203,8 @@ const derive = () => {
     best[s.x] = Math.max(best[s.x] || 0, v); heavy[s.x] = Math.max(heavy[s.x] || 0, s.w);
   }
   for (const k in P.visits || {}) if (P.visits[k]) { const [g, d] = k.split('|'); (visits[g] ||= new Set()).add(d); }
+  /* If you made up an exercise that later joined the list, yours stays and the new one steps aside. */
+  const own = new Set(Object.entries(P.custom || {}).filter(e => e[1]).map(e => e[1][0].toLowerCase())); if (own.size) for (const k in BASE) if (!P.custom[k] && !byEx[k] && own.has(BASE[k][0].toLowerCase())) delete EX[k];
 };
 const lastBw = () => { const k = Object.keys(P.bw || {}).filter(d => P.bw[d]).sort(); return k.length ? { d: k[k.length - 1], v: P.bw[k[k.length - 1]], first: P.bw[k[0]], n: k.length } : null; };
 const rule = x => { const b = EX[x] || ['', '', 'machine', 8, 12, 2.5], r = P.rules?.[x] || {}; return { lo: r.lo || b[3], hi: r.hi || b[4], inc: r.inc || b[5] }; };
@@ -325,7 +334,7 @@ const locate = c => {
   return { at: l[0], note: l[0][0].slice(0, 4) === c.slice(0, 4) ? ` ${c} isn’t in the public data, so this measures from its neighbour ${l[0][0]}. Distances are approximate.` : ` ${c} isn’t in the public data, so its position is a rough guess and could be 1 to 2 km off. Tap your spot on the map for a better result.` };
 };
 const useCode = async c => {
-  if (!PC) { try { PC = await (pcLoad ||= fetch('postal.json').then(q => { if (!q.ok) throw 0; return q.json(); })); } catch { pcLoad = null; if (codeIn($('q').value) === c) $('found').textContent = 'Postal codes couldn’t be loaded. Choose a station or tap the map instead.'; return; } }
+  if (!PC) { try { PC = await (pcLoad ||= fetch('postal.json' + VER).then(q => { if (!q.ok) throw 0; return q.json(); })); } catch { pcLoad = null; if (codeIn($('q').value) === c) $('found').textContent = 'Postal codes couldn’t be loaded. Choose a station or tap the map instead.'; return; } }
   if (codeIn($('q').value) !== c) return;
   const f = locate(c); if (!f) { dropCode(); outlets(); $('found').textContent = `${c} doesn’t look like a Singapore postal code.`; return; }
   code = c; codeNote = f.note; here = { lat: f.at[1], lng: f.at[2] }; hereName = c; $('near').value = ''; $('sort').value = 'near'; sel = null; limit = 10; outlets(); fit([here, ...shown.slice(0, 10)]);
@@ -407,7 +416,7 @@ let D = { gym: '', ex: 'bench', w: '', r: '', e: '', n: '', d: '', edit: null, d
 const keep = () => { LS.set('aft-draft', D); };
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n >= 0 ? n : null; };
 const PL = { kg: [[25, '#d3222f', 1], [20, '#1f5fd0', 1], [15, '#ffd60a', .9], [10, '#2b9348', .75], [5, '#ffffff', .55], [2.5, '#17131d', .44], [1.25, '#9aa0a6', .35]], lb: [[45, '#1f5fd0', 1], [35, '#ffd60a', .88], [25, '#2b9348', .75], [10, '#ffffff', .55], [5, '#d3222f', .44], [2.5, '#9aa0a6', .35]] };
-const barOf = x => { const b = P.rules?.[x]?.bar || 20; return unit() === 'kg' ? b : { 20: 45, 15: 35, 10: 25 }[b] || 45; };
+const barOf = x => { const b = P.rules?.[x]?.bar || EX[x]?.[6] || 20; return unit() === 'kg' ? b : { 20: 45, 15: 35, 10: 25 }[b] || 45; };
 const drawBar = () => {
   const x = EX[D.ex], is = x?.[2] === 'barbell', u = unit(), bw = barOf(D.ex), w = num(D.w);
   const b = $('bar'); b.style.display = is ? '' : 'none'; b.toggleAttribute('hidden', !is);
@@ -434,6 +443,28 @@ const options = () => {
   if (document.activeElement !== gs) { const fav = gyms.filter(g => P.fav?.[g.id] || P.home === g.id || nVisits(g.id)), o = g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`; gs.innerHTML = '<option value="">Choose an outlet</option>' + (fav.length ? `<optgroup label="Yours">${fav.map(o).join('')}</optgroup>` : '') + `<optgroup label="All outlets">${gyms.filter(g => !fav.includes(g)).map(o).join('')}</optgroup>` + (byId[D.gym] && byId[D.gym].gone ? `<optgroup label="Closed">${o(byId[D.gym])}</optgroup>` : ''); gs.value = byId[D.gym] ? D.gym : ''; }
   if (document.activeElement !== xs) { const rec = [...new Set(sets.slice(-80).reverse().map(s => s.x))].filter(k => EX[k]).slice(0, 6); xs.innerHTML = (rec.length ? `<optgroup label="Recent">${rec.map(k => `<option value="${esc(k)}">${esc(EX[k][0])}</option>`).join('')}</optgroup>` : '') + MUSCLES.map(m => `<optgroup label="${m}">${Object.keys(EX).filter(k => EX[k][1] === m).map(k => `<option value="${esc(k)}">${esc(EX[k][0])}</option>`).join('')}</optgroup>`).join(''); xs.value = D.ex; }
 };
+/* ---------- type to find ----------
+   A tap on one of the long lists opens this instead. The list underneath still holds the choice, and a keyboard or
+   screen reader can use it directly. */
+const ALSO = { Chest: 'pec pecs', Back: 'lats lat', Legs: 'leg quad quads', Shoulders: 'shoulder delt delts', Arms: 'arm', Core: 'abs ab stomach' }, ALIAS = { ohp: 'ohp military', rdl: 'rdl hamstring', dbrdl: 'rdl hamstring', legcurl: 'hamstring', seatcurl: 'hamstring', lyingcurl: 'hamstring', hip: 'glute', glutedrive: 'glute', abduct: 'glute abductor', adduct: 'adductor inner thigh', split: 'glute', lunge: 'glute', legext: 'quad', pulldown: 'pull down', pushdown: 'push down rope', pullup: 'pull up', chinup: 'chin up', pushup: 'push up', situp: 'sit up', stepup: 'step up', pecdeck: 'fly machine butterfly', overtri: 'rope', skull: 'skullcrusher', ezcurl: 'ez bar', backext: 'hyperextension lower back' };
+const armOf = (k, n) => /curl|preacher/i.test(n) ? 'bicep biceps' : /tricep|dip|skull|close/i.test(n) ? 'tricep triceps' : '';
+let FD = null;
+const findOpen = id => {
+  const el = $(id), gym = /gym/.test(id), last = {}; if (!gym) for (const s of sets) if (s.e !== 'W') last[s.x] = s;
+  FD = { id, gym, l: [...el.options].filter(o => o.value).map(o => { const k = o.value, g = gym && byId[k], x = !gym && EX[k], h = o.parentNode.label || '';
+    return { k, h, m: x ? x[1] : '', n: o.textContent, s: g ? [g.addr, mrt(g)].filter(Boolean).join('. ') : last[k] ? `Last ${lift(last[k])}, ${niceDay(last[k].d)}` : '', t: (o.textContent + ' ' + (g ? `${g.addr} ${g.area || ''} ${g.postal || ''} ${g.mrt?.[0] || ''}` : `${x[1]} ${x[2] === 'body' ? 'bodyweight' : x[2]} ${ALSO[x[1]] || ''} ${ALIAS[k] || ''} ${x[1] === 'Arms' ? armOf(k, x[0]) : ''}`)).toLowerCase() }; }) };
+  $('fd-t').textContent = gym ? 'Choose an outlet' : id === 'ss-add' ? 'Superset with' : 'Choose an exercise'; $('fd-q').placeholder = gym ? 'Type a name, street or MRT' : 'Type a name, muscle or machine'; $('fd-q').value = ''; findList(); $('finder').showModal(); $('fd-list').scrollTop = 0; $('fd-q').focus();
+};
+const findList = () => {
+  const q = $('fd-q').value.trim(), w = q.toLowerCase().split(/[\s-]+/).filter(Boolean), cur = $(FD.id)?.value, seen = new Set(), at = i => { const n = i.n.toLowerCase(); return n.startsWith(w[0]) ? 2 : n.includes(' ' + w[0]) ? 1 : 0; };
+  const l = w.length ? FD.l.filter(i => w.every(x => i.t.includes(x)) && !seen.has(i.k) && seen.add(i.k)).sort((a, b) => at(b) - at(a)) : FD.l; let h = '';
+  $('fd-list').innerHTML = l.map(i => (!w.length && i.h !== h ? `<h3>${esc(h = i.h)}</h3>` : '') + `<button type="button" data-act="found" data-id="${esc(i.k)}"${i.k === cur ? ' aria-current="true"' : ''}><b>${esc(i.n)}</b>${w.length && i.m ? `<small>${esc([i.m, i.s].filter(Boolean).join('. '))}</small>` : i.s ? `<small>${esc(i.s)}</small>` : ''}</button>`).join('')
+    + (w.length && !l.length ? `<p>${FD.gym ? 'No outlet matches that.' : 'No exercise matches that.'}</p>` : '') + (w.length && !FD.gym && !l.some(i => i.n.toLowerCase() === q.toLowerCase()) ? `<button type="button" class="own" data-act="findnew"><b>Add “${esc(q)}” as your own exercise</b></button>` : '');
+};
+$('fd-q').addEventListener('input', () => { findList(); $('fd-list').scrollTop = 0; });
+$('fd-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (e.target.value.trim()) $('fd-list').querySelector('[data-act=found]')?.click(); } });
+$('finder').addEventListener('click', e => { if (e.target === $('finder')) $('finder').close(); });
+addEventListener('hashchange', () => $('finder').close());
 /* ---------- supersets ----------
    D.ss = {id, d, x[]} while one is running. Finishing an exercise moves on to the next one with no rest;
    the rest starts once every exercise has caught up, which is the end of a round. */
@@ -464,7 +495,7 @@ const superset = () => {
 };
 const logPage = () => {
   if (!EX[D.ex]) D.ex = 'bench';
-  if (!byId[D.gym] || (byId[D.gym].gone && !D.edit)) D.gym = byId[P.home] && !byId[P.home].gone ? P.home : '';
+  if (!byId[D.gym] || (byId[D.gym].gone && !D.edit)) D.gym = usual();
   options();
   const key = D.ex + D.gym + demo + ready + dayOf(); if (!D.edit && filled !== key) { if (!D.dirty || D.day !== dayOf()) fill(); filled = key; }
   $('f-u').value = unit(); $('f-wl').textContent = (EX[D.ex][2] === 'body' ? 'Added weight (' : 'Weight (') + unit() + ')';
@@ -474,7 +505,7 @@ const logPage = () => {
   $('save').textContent = D.edit ? 'Save changes' : D.d && D.d !== dayOf() ? 'Log for ' + parseDay(D.d).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : D.e === 'W' ? 'Log warm-up' : 'Log set'; $('cancel').hidden = !D.edit;
   const t = target(D.ex, D.gym), b = byEx[D.ex]?.length && top(byEx[D.ex]);
   $('target').innerHTML = t ? `Aim for <b>${lift(t)}</b>. ${esc(t.why)}<br>Last time (${niceDay(t.last[0].d)}${t.last[0].g !== D.gym ? ', ' + esc(byId[t.last[0].g]?.name || 'another outlet') : ''}${t.last[0].p ? ', in a superset' : ''}): ${t.last.map(s => (s.w ? show(s.w) + '×' : '') + s.r).join(', ')}.${t.elsewhere ? ' First time on this outlet’s machine, so treat it as a guide.' : ''}${b ? ` Best ever: ${lift(b)}.` : ''}` : b ? `Best so far: ${lift(b)}. Your first overload target appears after today.` : 'Your first set of this sets the baseline. Next session you get a target to beat.';
-  if ($('f-s') !== document.activeElement) $('f-s').value = P.setup?.[D.gym + '|' + D.ex] || ''; $('t-bar').value = P.rules?.[D.ex]?.bar || 20; $('t-barl').hidden = EX[D.ex][2] !== 'barbell'; routines();
+  if ($('f-s') !== document.activeElement) $('f-s').value = P.setup?.[D.gym + '|' + D.ex] || ''; $('t-bar').value = barOf(D.ex); $('t-barl').hidden = EX[D.ex][2] !== 'barbell'; routines();
   const su = P.setup?.[D.gym + '|' + D.ex]; if (su) $('target').innerHTML += `<br>Your setup here: <b>${esc(su)}</b>`;
   const R = rule(D.ex); for (const k of ['lo', 'hi', 'inc']) if ($('t-' + k) !== document.activeElement) $('t-' + k).value = R[k];
   const mineNow = sets.filter(s => s.x === D.ex && s.d === dayOf() && s.e !== 'W'), old = t ? t.last : [];
@@ -515,7 +546,7 @@ const routines = () => {
   $('r-list').innerHTML = RD.map((x, i) => `<li${RL[i] ? ' class="link"' : ''}><span>${esc(name(x))}${RL[i] ? '<small>Superset with the one above</small>' : ''}</span><span>${i ? `<button type="button" data-act="rlink" data-id="${i}">${RL[i] ? 'Split' : 'Superset with above'}</button>` : ''}<button type="button" data-act="rdel" data-id="${i}">Remove</button></span></li>`).join('');
   const mine = Object.entries(P.custom || {}).filter(e => e[1]); $('x-own').innerHTML = mine.length ? '<p class="quiet">Your exercises</p>' + mine.map(([k, v]) => { const n = sets.filter(s => s.x === k).length; return `<li><span>${esc(v[0])}<small>${n ? plural(n, 'set') + ' logged' : 'No sets yet'}</small></span><span><button type="button" data-act="xedit" data-id="${esc(k)}">Edit</button>${n ? '' : `<button type="button" data-act="xdel" data-id="${esc(k)}">Delete</button>`}</span></li>`; }).join('') : ''; $('x-add').textContent = XE ? 'Save changes' : 'Add exercise'; $('x-stop').hidden = !XE;
   $('r-own').innerHTML = own.length ? '<p class="quiet">Your routines</p>' + own.map(([id, o]) => `<li><span>${esc(o.n)}<small>${groups(o).map(g => g.map(x => esc(name(x))).join(' + ')).join(', ')}</small></span><button type="button" data-act="rkill" data-id="${esc(id)}">Delete</button></li>`).join('') : '';
-  if (document.activeElement !== $('r-ex')) $('r-ex').innerHTML = $('f-ex').innerHTML;
+  if (document.activeElement !== $('r-ex')) { const was = $('r-ex').value; $('r-ex').innerHTML = $('f-ex').innerHTML; if (EX[was]) $('r-ex').value = was; }
 };
 
 let restEnd = 0, restTick = 0, audio = null, awake = null;
@@ -740,6 +771,9 @@ const monthTable = rows => {
   return `<h2 class="sub">Most days in ${monthName(m)}</h2>${won.length ? `<p class="team">${esc(who(won))} won ${monthName(was)} with ${plural(best, 'day')}.</p>` : ''}<ol class="race">${l.map(i => `<li class="${i.o.me ? 'me' : ''}"><span class="pos">${l.findIndex(k => k.n === i.n) + 1}</span><span class="nm">${esc(label(i.o))}</span><b>${plural(i.n, 'day')}</b><i style="width:${Math.round(i.n / max * 100)}%"></i></li>`).join('')}</ol><p class="quiet">${esc(say)}${all ? ` ${plural(all, 'day')} between all of you.` : ''}</p>`;
 };
 const aimText = (o, n) => { const r = o.run && o.run.d >= dayOf(monday(1)) ? o.run.n : 0; return o.aim ? `${n >= o.aim ? 'Target hit, ' : ''}${n} of ${plural(o.aim, 'day')}${r > 1 ? `, ${r} weeks in a row` : ''}` : ''; };
+/* Weeks in a row that both of you hit your own targets, up to this week or last. */
+const bothRun = o => { const a = mine7(), b = o.aim && o.run; if (!a || !b) return 0; const end = a.d < b.d ? a.d : b.d, from = r => parseDay(r.d) - (r.n - 1) * 6048e5; return end < dayOf(monday(1)) ? 0 : Math.round((parseDay(end) - Math.max(from(a), from(b))) / 6048e5) + 1; };
+const bothText = o => { const n = o.me ? 0 : bothRun(o); return n > 1 ? `<p class="both">You’ve both hit your targets ${n} weeks in a row.</p>` : ''; };
 /* Trained together: both people have to say so. P.with['day|uid'] is true once you have, false if you said no. */
 const said = (id, d) => !!F.seen[id]?.days[d]?.w.includes(user?.uid);
 const claims = () => { const o = []; for (const l of pals()) { const id = other(l); for (let i = 0; i < 3; i++) { const d = dayOf(new Date(Date.now() - i * 864e5)); if (said(id, d) && P.with?.[d + '|' + id] === undefined) o.push({ id, d, g: F.seen[id].days[d].g, n: nameOf(l) }); } } return o; };
@@ -769,7 +803,7 @@ const friends = () => {
   const live = `<h1>Friends</h1><p style="margin-top:10px">You’re <b>@${esc(F.me.name)}</b>. </p><div class="btns" style="margin-top:14px"><button class="go" data-act="invite">Invite a friend</button></div>${invited && invited !== F.me.name ? `<div class="ask"><p><b>@${esc(invited)}</b> invited you${inv.code ? '. You’ll see each other’s workouts, bests and check-ins.' : ' to train together.'}</p><div class="btns"><button class="go" data-act="join">${inv.code ? 'Become friends' : 'Send request'}</button><button class="ghost" data-act="nojoin">Not now</button></div></div>` : ''}
     ${rq.length ? `<h2 class="sub">Wants to be friends</h2><ul class="rlist">${rq.map(l => `<li><b>@${esc(nameOf(l))}</b><span class="yn"><button class="go" data-act="accept" data-id="${esc(l.id)}">Accept</button><button class="ghost" data-act="decline" data-id="${esc(l.id)}">Decline</button></span></li>`).join('')}</ul>` : ''}
     ${nudged().length ? `<div class="ask"><p><b>${esc(who(nudged().map(i => i.n)))}</b> nudged you. Time for a workout.</p></div>` : ''}${cl.map(c => `<div class="ask"><p><b>@${esc(c.n)}</b> says you trained together ${esc(when(c.d).toLowerCase())}${byId[c.g] ? ' at ' + esc(byId[c.g].name) : ''}.</p><div class="btns"><button class="go" data-act="withyes" data-id="${esc(c.d + '|' + c.id)}">Yes, we did</button><button class="ghost" data-act="withno" data-id="${esc(c.d + '|' + c.id)}">No</button></div></div>`).join('')}${sessionsBox()}${todayBox(td, fr)}
-    <h2 class="sub">This week</h2><div class="aim"><label for="fr-aim">Your weekly target</label><select id="fr-aim"><option value="0">None</option>${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${P.aim === n ? 'selected' : ''}>${plural(n, 'day')}</option>`).join('')}</select></div>${aims.length > 1 ? `<p class="team">${hit === aims.length ? 'Everyone has hit their target this week.' : `${hit} of ${aims.length} have hit their target this week.`}</p>` : ''}<ul class="pals">${rows.map(o => `<li><div><h3>${o.me ? 'You' : `<a href="#friend-${esc(o.id)}">@${esc(o.name)}</a>${o.fresh ? ' <span class="pb">New</span>' : ''}`}</h3><p class="quiet">${o.gone ? 'Not sharing at the moment' : esc(gist(o, o.id))}</p>${o.me ? ch.map(([d, l]) => `<p class="quiet"><b>${esc(who(l))}</b> cheered ${d === td ? 'today’s workout' : 'your workout ' + esc(when(d).toLowerCase())}.</p>`).join('') : ''}</div><div class="wkb">${dots(o)}<small>${aimText(o, cnt(o))}</small></div>${palBtn(o)}</li>`).join('')}</ul>${fr.length ? '' : '<p class="quiet">Send a friend your invite link. Once they’ve signed in, their week shows up here next to yours.</p>'}${monthTable(rows)}`, sent = out.length ? `<h3 style="margin-top:24px">Waiting for an answer</h3><ul class="rlist">${out.map(l => `<li><span>@${esc(nameOf(l))}</span>${l.no ? '' : `<button data-act="unask" data-id="${esc(l.id)}">Cancel</button>`}</li>`).join('')}</ul>` : '';
+    <h2 class="sub">This week</h2><div class="aim"><label for="fr-aim">Your weekly target</label><select id="fr-aim"><option value="0">None</option>${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${P.aim === n ? 'selected' : ''}>${plural(n, 'day')}</option>`).join('')}</select></div>${aims.length > 1 ? `<p class="team">${hit === aims.length ? 'Everyone has hit their target this week.' : `${hit} of ${aims.length} have hit their target this week.`}</p>` : ''}<ul class="pals">${rows.map(o => `<li><div><h3>${o.me ? 'You' : `<a href="#friend-${esc(o.id)}">@${esc(o.name)}</a>${o.fresh ? ' <span class="pb">New</span>' : ''}`}</h3><p class="quiet">${o.gone ? 'Not sharing at the moment' : esc(gist(o, o.id))}</p>${bothText(o)}${o.me ? ch.map(([d, l]) => `<p class="quiet"><b>${esc(who(l))}</b> cheered ${d === td ? 'today’s workout' : 'your workout ' + esc(when(d).toLowerCase())}.</p>`).join('') : ''}</div><div class="wkb">${dots(o)}<small>${aimText(o, cnt(o))}</small></div>${palBtn(o)}</li>`).join('')}</ul>${fr.length ? '' : '<p class="quiet">Send a friend your invite link. Once they’ve signed in, their week shows up here next to yours.</p>'}${monthTable(rows)}`, sent = out.length ? `<h3 style="margin-top:24px">Waiting for an answer</h3><ul class="rlist">${out.map(l => `<li><span>@${esc(nameOf(l))}</span>${l.no ? '' : `<button data-act="unask" data-id="${esc(l.id)}">Cancel</button>`}</li>`).join('')}</ul>` : '';
   /* Mid-typing, only the parts that change by themselves are redrawn. */
   if (typing) { $('fr-live').innerHTML = live; $('fr-sent').innerHTML = sent; return; }
   const open = [...v.querySelectorAll('details')].map(d => d.open);
@@ -785,7 +819,7 @@ const friends = () => {
 const todayBox = (td, fr) => {
   const at = sets.filter(s => s.d === td).pop()?.g || Object.keys(P.visits || {}).filter(k => P.visits[k] && k.endsWith('|' + td)).pop()?.split('|')[0];
   if (!at) { const s = meetups().find(s => s.going && Math.abs(s.at - Date.now()) < 3 * 36e5);
-    return `<h2 class="sub">At the gym?</h2><div class="here"><select id="fr-gym" aria-label="Outlet">${gymOptions(s && byId[s.g] ? s.g : usual())}</select><button class="go" data-act="checkin">Check in</button></div>`; }
+    return `<h2 class="sub">At the gym?</h2><div class="here"><span class="fs"><select id="fr-gym" aria-label="Outlet">${gymOptions(byId[F.gym] ? F.gym : s && byId[s.g] ? s.g : usual())}</select><button type="button" class="fsb" data-act="find" data-id="fr-gym" tabindex="-1" aria-hidden="true"></button></span><button class="go" data-act="checkin">Check in</button></div>`; }
   if (!fr.length) return ''; if (P.hide?.[td]) return '<p class="quiet sub">Today is hidden from friends.</p>';
   return `<h2 class="sub">Who’s with you today?</h2><div class="chips wrap" role="group" aria-label="Training with">${fr.map(l => { const id = other(l), on = P.with?.[td + '|' + id] === true; return `<button data-act="with" data-id="${esc(td + '|' + id)}" aria-pressed="${on}">@${esc(nameOf(l))}${on && !said(id, td) ? ', waiting for their yes' : ''}</button>`; }).join('')}</div>`;
 };
@@ -868,7 +902,7 @@ const syncReminders = async () => {
 };
 /* Notifications. Each device that turned them on keeps its push address in the profile (P.push), and the share page carries
    it so the sender can reach it for friends. An address is useless without the sender's own key. */
-const ALERTS = { plan: 'Friends plan or join a session, and an hour before it starts', streak: 'It’s the last chance to hit your weekly target', friend: 'You get a friend request or a new friend', checkin: 'A friend checks in', cheer: 'Someone cheers your workout', nudge: 'Someone nudges you', with: 'Someone says you trained together' };
+const ALERTS = { rest: 'Your rest ends while you’re outside the app', plan: 'Friends plan or join a session, and an hour before it starts', streak: 'It’s the last chance to hit your weekly target', friend: 'You get a friend request or a new friend', checkin: 'A friend checks in', cheer: 'Someone cheers your workout', nudge: 'Someone nudges you', with: 'Someone says you trained together' };
 const devices = () => Object.values(P.push || {}).filter(v => v?.e && Date.now() - v.t < 60 * 864e5).sort((a, b) => b.t - a.t).slice(0, 4).map(({ e, p, a }) => ({ e, p, a }));
 const dev = () => { let d = LS.get('aft-dev'); if (!d) LS.set('aft-dev', d = 'd' + newId()); return d; };
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -889,12 +923,20 @@ const ring = (id, k, d, x, sure) => { if ((sure ? cloud?.push && !demo : reach(i
 let arrive = null;
 const arrived = g => { const d = dayOf(), go = () => { clearTimeout(arrive?.t); arrive = null; if (P.visits?.[g + '|' + d]) for (const l of pals()) ring(other(l), 'checkin', d, { g }); }; clearTimeout(arrive?.t); arrive = { go, t: setTimeout(go, 6000) }; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) arrive?.go(); });
+/* Phones freeze the app once you leave it, so the end of a rest has to come from outside. Asked for on the way out, called off on the way back, in that order. */
+let away = false, restQ = Promise.resolve();
+const restCall = m => { restQ = restQ.then(() => cloud.rest(m)).catch(() => {}); };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (restTick && restEnd - Date.now() > 4e3 && cloud?.push && !demo && F.me && pushOn() && !P.mute?.rest) { away = true; restCall({ at: restEnd, e: P.push[dev()].e }); } return; }
+  if (!away) return; away = false; if (restEnd > Date.now()) restCall({ at: 0 });
+  navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'rest' })).then(l => l.forEach(n => n.close())).catch(() => {});
+});
 const alertsBox = () => {
   if (!cloud.push) return ''; const ios = /iPhone|iPad/.test(navigator.userAgent), t = s => `<p class="quiet">${s}</p>`;
   return `<h2 class="sub">Notifications</h2>` + (!canPush() ? t(ios ? 'On iPhone, notifications need Rack Atlas on your Home Screen. In Safari, tap Share, then Add to Home Screen. Open it from there and come back to this page.' : 'This browser can’t show notifications. Try Chrome, Edge or Firefox.')
     : Notification.permission === 'denied' ? t('Notifications are blocked for Rack Atlas. Allow them in your phone or browser settings, then come back.')
     : pushOn() ? `${t('Tell me when:')}${Object.entries(ALERTS).map(([k, n]) => `<label class="check"><input type="checkbox" data-alert="${k}" ${P.mute?.[k] ? '' : 'checked'}>${n}</label>`).join('')}<div class="btns"><button class="ghost" data-act="pushtest">Send a test</button><button class="ghost" data-act="pushoff">Turn off on this device</button></div>`
-    : `${t('Hear from your friends when the app is closed: planned sessions, check-ins, cheers and nudges. You’ll also get reminders for your sessions and weekly target.')}<div class="btns" style="margin-top:12px"><button class="go" data-act="pushon">Turn on notifications</button></div>`);
+    : `${t('Hear from your friends when the app is closed: planned sessions, check-ins, cheers and nudges. You’ll also get reminders for your sessions and weekly target, and hear when your rest is over.')}<div class="btns" style="margin-top:12px"><button class="go" data-act="pushon">Turn on notifications</button></div>`);
 };
 const openPal = new Set();
 const friendPage = () => {
@@ -902,7 +944,7 @@ const friendPage = () => {
   if (!l || !o) { v.innerHTML = `<div class="band"><p>${back}</p><h1 style="margin-top:10px">${l ? '@' + esc(nameOf(l)) : 'Friend'}</h1><p style="margin-top:14px">${!F.on && user ? 'Loading…' : l && o === undefined ? 'Loading…' : l ? 'They aren’t sharing at the moment.' : 'You aren’t friends with this person.'}</p>${l ? `<div class="btns"><button class="ghost" data-act="unfriend" data-id="${esc(l.id)}">Remove friend</button></div>` : ''}</div>`; return; }
   const ds = Object.keys(o.days).sort().reverse(), w = week(), mon = dayOf().slice(0, 7), wk = ds.filter(d => w.includes(d)), num = x => x.reduce((n, i) => n + i.s.length, 0);
   const both = Object.keys(o.bests).map(k => ({ k, t: o.bests[k], m: BASE[k] && byEx[k] ? top(byEx[k]) : null })).sort((a, b) => !!b.m - !!a.m), edge = (a, b) => a && b && rank(a, b) > 0;
-  v.innerHTML = `<div class="band"><p>${back}</p><h1 style="margin:10px 0 8px">@${esc(o.name)}</h1><p class="quiet">${esc(gist(o, palId))}</p><div style="margin:16px 0 24px">${dots(o)}<small class="quiet" style="display:block;margin-top:8px">${aimText(o, wk.length)}</small></div>
+  v.innerHTML = `<div class="band"><p>${back}</p><h1 style="margin:10px 0 8px">@${esc(o.name)}</h1><p class="quiet">${esc(gist(o, palId))}</p><div style="margin:16px 0 24px">${dots(o)}<small class="quiet" style="display:block;margin-top:8px">${aimText(o, wk.length)}</small>${bothText(o)}</div>
     <dl class="stats"><div><dt>Days this week</dt><dd>${wk.length}</dd></div><div><dt>Sets this week</dt><dd>${wk.reduce((n, d) => n + num(o.days[d].x), 0)}</dd></div><div><dt>Days this month</dt><dd>${ds.filter(d => d.slice(0, 7) === mon).length}</dd></div><div><dt>Trained together</dt><dd>${ds.filter(d => mates(palId, o, d).includes('you')).length}</dd></div></dl></div>
   <div class="band two" style="padding-top:0"><div><h2>Workouts</h2>${ds.length ? ds.slice(0, 30).map(d => { const x = o.days[d], n = num(x.x), t = `<b>${parseDay(d).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}</b>${x.pb ? ` <span class="pb">${plural(x.pb, 'PB')}</span>` : ''}<small>${esc([byId[x.g]?.name, n ? plural(n, 'set') : 'checked in'].filter(Boolean).join(', ') + withText(mates(palId, o, d)))}</small>`;
       return n ? `<details class="day" data-pal="${d}" ${openPal.has(palId + d) ? 'open' : ''}><summary>${t}</summary>${x.x.map(i => `<div class="palx"><b>${esc(i.n)}</b><span>${i.s.map(s => esc(lift(s))).join(', ')}</span></div>`).join('')}<div class="btns palb">${lately(d) ? cheerBtn(palId, d) : ''}<button class="ghost sm" data-act="paldo" data-id="${d}">Do this today</button><button class="ghost sm" data-act="palsave" data-id="${d}">Save as routine</button></div></details>` : `<div class="day plain">${t}</div>`; }).join('') : '<p>Nothing logged yet.</p>'}</div>
@@ -957,7 +999,7 @@ const addFriend = async f => {
   } catch (e) { er.textContent = e?.say || WHY(e); } finally { b.disabled = false; if (!er.textContent) friends(); }
 };
 document.addEventListener('submit', e => { if (e.target.id === 'nameform') { e.preventDefault(); claimName(e.target); } else if (e.target.id === 'addform') { e.preventDefault(); addFriend(e.target); } else if (e.target.id === 'planform') { e.preventDefault(); addPlan(); } });
-document.addEventListener('change', e => { if (e.target.name === 'pl-who') { $('pl-some').hidden = e.target.value !== 'some'; return; } const al = e.target.dataset?.alert; if (al) { put('profile', { mute: { [al]: !e.target.checked } }); shareSoon(); return; } if (e.target.id === 'fr-aim') { const n = +e.target.value; e.target.blur(); put('profile', { aim: n }); shareSoon(); return; } if (e.target.id !== 'f-hid') return; const on = !e.target.checked, was = F.hid; F.hid = on; cloud.friends.hide(F.me.name, on).then(() => toast(on ? 'Only your invite link can add you now' : 'People can find you by username'), x => { F.hid = was; toast(WHY(x)); friends(); }); });
+document.addEventListener('change', e => { if (e.target.id === 'fr-gym') { F.gym = e.target.value; return; } if (e.target.name === 'pl-who') { $('pl-some').hidden = e.target.value !== 'some'; return; } const al = e.target.dataset?.alert; if (al) { put('profile', { mute: { [al]: !e.target.checked } }); shareSoon(); return; } if (e.target.id === 'fr-aim') { const n = +e.target.value; e.target.blur(); put('profile', { aim: n }); shareSoon(); return; } if (e.target.id !== 'f-hid') return; const on = !e.target.checked, was = F.hid; F.hid = on; cloud.friends.hide(F.me.name, on).then(() => toast(on ? 'Only your invite link can add you now' : 'People can find you by username'), x => { F.hid = was; toast(WHY(x)); friends(); }); });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.pal; if (d) openPal[e.target.open ? 'add' : 'delete'](palId + d); }, true);
 /* A second tap confirms what can't be undone. */
 const twice = (k, t, f) => { if (twice.k !== k) { twice.k = k; setTimeout(() => { twice.k = ''; }, 6000); toast(t); return; } twice.k = ''; f(); };
@@ -987,6 +1029,8 @@ const acts = {
   demo: () => { demo = true; docs = sample(); D.gym = ''; D.dirty = false; D.edit = null; filled = ''; px = 'bench'; showStatus(); refresh(); }, 'demo-off': () => { demo = false; D.gym = ''; D.dirty = false; D.edit = null; D.w = ''; filled = ''; showStatus(); overlay(); },
   note: k => { const f = $('n-' + k); f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); },
   map: () => { const on = $('v-outlets').classList.toggle('mapon'); $('mapbtn').textContent = on ? 'Hide map' : 'Show map'; drawPins(); },
+  find: id => findOpen(id), findx: () => $('finder').close(), found: k => { const el = $(FD.id); $('finder').close(); if (!el) return; el.value = k; el.dispatchEvent(new Event('change', { bubbles: true })); },
+  findnew: () => { const q = $('fd-q').value.trim().slice(0, 40); $('finder').close(); XE = null; $('newex').open = true; $('x-name').value = q.charAt(0).toUpperCase() + q.slice(1); routines(); $('newex').scrollIntoView({ block: 'center' }); $('x-m').focus(); },
   locate: () => locateMe(), clear: () => { $('locmsg').hidden = true; code = codeNote = ''; want.clear(); chips(); for (const i of ['q', 'region', 'near']) $(i).value = ''; $('show').value = 'all'; latest(); if ($('sort').value === 'near') $('sort').value = 'name'; here = null; hereName = ''; sel = null; limit = 30; setView(HOME); outlets(); },
   want: k => { want.has(k) ? want.delete(k) : want.add(k); chips(); limit = 30; sel = null; outlets(); },
   run: id => { const l = isObj(id) ? id : id === 'last' ? lastDay() : id.startsWith('day:') ? lastDay(id.slice(4)) : null, o = l ? [l.n, l.x, l.l] : P.routines?.[id] ? [P.routines[id].n, P.routines[id].x, P.routines[id].l] : PRESET[id]; if (!o) return; D.ss = null; put('profile', { run: { n: o[0], x: o[1], l: o[2] || [], d: dayOf() } }); enter(o[1].find(x => EX[x]) || 'bench'); keep(); if (view === 'log') logPage(); else go('log'); }, endrun: () => { D.ss = null; keep(); put('profile', { run: { d: '' } }); },
@@ -1133,7 +1177,7 @@ const start = async kept => {
   if (kept?.D) D = { ...D, ...kept.D }; else D.d = '';
   if (D.edit) unedit();
   try {
-    const [o, m] = await Promise.all(['outlets.json', 'map.json'].map(f => fetch(f).then(r => { if (!r.ok) throw r.status; return r.json(); })));
+    const [o, m] = await Promise.all(['outlets.json', 'map.json'].map(f => fetch(f + VER).then(r => { if (!r.ok) throw r.status; return r.json(); })));
     info = o; o.gyms.forEach(g => { byId[g.id] = g; }); /* Closed for good: out of every list, but old lifts there keep the outlet's name. */ gyms = o.gyms.filter(g => !g.gone).sort((a, b) => a.name.localeCompare(b.name));
     labels = m; geo = m.map(a => `<path d="${a.p.map(r => 'M' + r.map(c => X(c[0]).toFixed(1) + ' ' + Y(c[1]).toFixed(1)).join('L') + 'Z').join('')}"/>`).join('');
     $('region').innerHTML = '<option value="">All</option>' + [...new Set(gyms.map(g => g.region).filter(Boolean))].sort().map(r => `<option>${esc(r)}</option>`).join('');
