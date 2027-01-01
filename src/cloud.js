@@ -10,7 +10,10 @@ if (!cfg?.firebase) {
   window.rackCloud = { on: false, onUser: f => f(null) };
 } else {
   const app = initializeApp(cfg.firebase);
-  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: browserPopupRedirectResolver });
+  /* On phones, naming Google's sign-in window here makes Firebase load it, and wait for it, before saying who is signed in: a second
+     or more on every start. So it is only named when nobody was signed in last time. Signing in needs it loaded before the tap. */
+  const been = (() => { try { return !!localStorage.getItem('aft-in'); } catch { return false; } })(), remember = u => { try { u ? localStorage.setItem('aft-in', '1') : localStorage.removeItem('aft-in'); } catch {} };
+  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], ...(been ? {} : { popupRedirectResolver: browserPopupRedirectResolver }) });
   const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
   if (cfg.emulator) { connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', cfg.emulator.firestore); liteEmulator(getLite(app), '127.0.0.1', cfg.emulator.firestore); }
   const log = uid => collection(db, 'users', uid, 'log');
@@ -61,10 +64,10 @@ if (!cfg?.firebase) {
   };
   window.rackCloud = {
     on: true, friends,
-    onUser: f => onAuthStateChanged(auth, f),
+    been, onUser: f => onAuthStateChanged(auth, u => { remember(u); f(u); }),
     signIn: (m, p) => signInWithEmailAndPassword(auth, m, p),
     signUp: (m, p) => createUserWithEmailAndPassword(auth, m, p),
-    google: cfg.google ? () => signInWithPopup(auth, new GoogleAuthProvider()) : null,
+    google: cfg.google ? () => signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver) : null,
     forgot: m => sendPasswordResetEmail(auth, m),
     signOut: () => signOut(auth),
     /* Deleting the lifts first would lose them if the sign-in turned out to be too old to delete, so check its age before. */
@@ -72,6 +75,10 @@ if (!cfg?.firebase) {
     push: cfg.push || '', pushKey: async () => { const r = await fetch(cfg.push + '/key'); if (!r.ok) throw { code: 'push' }; return r.text(); },
     ring: m => window.rackCloud.tell('/send', m), rest: m => window.rackCloud.tell('/rest', m), remind: (list, gone) => window.rackCloud.tell('/plan', { list, gone }),
     tell: async (to, m) => { const r = await fetch(cfg.push + to, { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(m) }); return r.status; },
+    /* Feedback about the app. Your sign-in goes along only when you choose to send it with your username. */
+    note: async (m, named) => { const r = await fetch(cfg.push + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(named && auth.currentUser ? { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } : {}) }, body: JSON.stringify(m) }); if (!r.ok) throw { code: r.status }; return r.text(); },
+    notes: async (ids, key) => { const r = await fetch(cfg.push + '/feedback' + (key ? '' : '?ids=' + ids.join(',')), key ? { headers: { Authorization: 'Bearer ' + key } } : {}); if (!r.ok) throw { code: r.status }; return r.json(); },
+    mark: async (m, key) => { const r = await fetch(cfg.push + '/feedback/mark', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(m) }); if (!r.ok) throw { code: r.status }; },
     erase: async known => {
       const u = auth.currentUser;
       if (Date.now() - new Date(u.metadata.lastSignInTime) > 4 * 60e3) throw { code: 'auth/requires-recent-login' };

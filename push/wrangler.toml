@@ -6,6 +6,8 @@ compatibility_date = "2026-10-01"
 [vars]
 ORIGIN = "https://jaychenyj.github.io"
 PROJECT = "rack-atlas"
+# Fingerprint (SHA-256) of the long random key that opens the feedback inbox. The key itself is never in this repository.
+INBOX = "5bbb5d348a849cbcf09fa15d8fb1b1e5fe59dcb1305212f3ec712003af7d64e0"
 
 [[durable_objects.bindings]]
 name = "POST"

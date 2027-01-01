@@ -47,6 +47,8 @@ const put = (id, data) => {
    gen changes whenever that place changes, so a slow write that finishes late can't touch the new queue. */
 let moving = false, gen = 0, user = null;
 const cloud = window.rackCloud || null;
+/* Signed in last time, and not confirmed yet. Until it is, pages say they're loading rather than act as if you were new. */
+let waiting = !!cloud?.been; $('navf').hidden = !cloud?.on; $('fb-go').hidden = !cloud?.push;
 const unsaved = () => LS.get('aft-unsaved') || 0;
 const goLocal = () => { gen++; mode = 'local'; real = LS.get('aft-local') || {}; ready = true; stuck = false; busy = false; showStatus(); overlay(); flush(); };
 const flush = async () => {
@@ -105,7 +107,7 @@ const connect = async () => {
   real = LS.get('aft-local') || {}; if (pend.length || Object.keys(real).length) overlay();
   if (cloud) {
     let off = null;
-    cloud.onUser(u => { off?.(); off = null; meet(u); const was = user; user = u; if (was && !u) { pend = []; LS.set('aft-pending', pend); LS.set('aft-local', {}); LS.set('aft-unsaved', 0); }
+    cloud.onUser(u => { off?.(); off = null; waiting = false; meet(u); const was = user; user = u; if (!u && cloud.been) setTimeout(() => { if (!user && !window.rackBusy()) location.reload(); }, 2500); if (was && !u) { pend = []; LS.set('aft-pending', pend); LS.set('aft-local', {}); LS.set('aft-unsaved', 0); }
       if (u) off = attach(cloud.col(u.uid), lateTimer()); else goLocal(); if (!demo) refresh(); });
     return;
   }
@@ -174,7 +176,7 @@ const SAVE = () => {
   else if (!ready) { h = 'Looking for your saved lifts'; t = 'Anything you log now is kept on this device until they load.'; }
   const auth = !cloud?.on ? '' : user ? `<div class="btns"><button class="ghost" data-act="signout">Sign out</button></div><details><summary>Delete my account</summary><p class="quiet">This removes your sign-in, every lift saved to it, your username and your friends. It can’t be undone, so download a backup first.</p><button class="ghost" data-act="erase">Delete account and lifts</button></details>`
     : authForm();
-  return `<section class="save" id="safe"><h2>${h}</h2><p>${t}</p>${auth}${ADDHOME()}${tools}${IMPORT()}</section>`;
+  return `<section class="save" id="safe"><h2>${h}</h2><p>${t}</p>${auth}${ADDHOME()}${tools}${IMPORT()}${cloud?.push ? '<p style="margin-top:18px"><a href="#feedback">Send feedback about this app</a></p>' : ''}</section>`;
 };
 
 /* ---------- derived ---------- */
@@ -644,6 +646,7 @@ const progress = () => {
   const v = $('v-progress'); if (v.contains(document.activeElement) && document.activeElement.matches('input,textarea')) return;
   if (v.querySelector('#b-in')?.value || v.querySelector('#i-csv')?.value || v.querySelector('#a-mail')?.value && !user) { if (Object.keys(byEx).length === progN) return; } progN = Object.keys(byEx).length;
   const used = Object.keys(byEx).sort((a, b) => byEx[b].length - byEx[a].length);
+  if (!used.length && (waiting || user && !ready && !stuck)) { v.innerHTML = '<div class="band"><h1>Your progress</h1><p class="quiet" style="margin-top:16px">Loading your lifts…</p></div>' + (user ? `<div class="band pale">${SAVE()}</div>` : ''); return; }
   if (!used.length) { v.innerHTML = `<div class="band"><h1>Your progress starts with one set</h1><div class="empty" style="margin-top:24px"><p>Once you log, this page charts your estimated max for every exercise, lists your personal bests with the outlet you hit them at, and counts the outlets you have trained in.</p><div class="btns"><button class="go" data-act="golog">Log your first set</button><button class="ghost" data-act="demo">Look around with sample lifts</button></div></div><div style="margin-top:36px">${SAVE()}</div></div>`; return; }
   if (!byEx[px]) px = used[0];
   const at = spot(px), places = at ? placesOf(px) : []; if (at && !places.includes(pg)) pg = places[0];
@@ -768,7 +771,7 @@ const shareSoon = () => { if (!F.me) return; clearTimeout(F.t); F.t = setTimeout
 document.addEventListener('visibilitychange', () => { if (document.hidden && F.t) shareNow(); });
 const meet = u => {
   F.off?.(); F.offp?.(); F.offp = null; F.priv = null; for (const k in F.offs) F.offs[k](); clearTimeout(F.t); Object.assign(F, { on: false, me: null, links: [], seen: {}, offs: {}, err: '', sent: '', off: null, t: 0, wait: false, code: '', hid: false, renewed: false });
-  $('navf').hidden = !cloud?.on; if (!u || !cloud?.friends) { badge(); return; }
+  if (!u || !cloud?.friends) { badge(); return; }
   const again = () => { badge(); if (view === 'friends' || view === 'friend') refresh(); };
   /* Older rules don't know about these. Everything else carries on without them. */
   F.offp = cloud.friends.plans(u.uid, l => { const o = {}; for (const d of l) { const ids = v => (Array.isArray(v) ? v : []).filter(i => /^[A-Za-z0-9]{6,128}$/.test(i)).slice(0, 20); if (/^[a-z0-9]{6,30}$/.test(d.i) && Number.isInteger(d.at)) o[d.i] = { i: d.i, by: str(d.by, 128), to: ids(d.to), in: ids(d.in), g: str(d.g, 40), at: d.at, w: str(d.w, 40) }; if (d.by === u.uid && d.at < Date.now() - 2 * 864e5) cloud.friends.uninvite(d.i).catch(() => {}); } F.priv = o; again(); tell(); }, () => { F.priv = null; });
@@ -833,6 +836,7 @@ const friends = () => {
   const v = $('v-friends'), f = document.activeElement, typing = v.contains(f) && f.matches('input') && user && F.me && $('fr-live'); if (v.contains(f) && f.matches('input') && !typing && user && !F.me && F.on) return;
   const add = v.querySelector('#f-add')?.value, pick = v.querySelector(F.me ? '#chname #f-name' : '#f-name')?.value, inv = invite(), invited = inv?.n || '';
   if (f?.id === 'fr-gym' || f?.id === 'fr-aim' || (F.wait && user && v.querySelector('#nameform'))) return;
+  if (!user && waiting) { v.innerHTML = '<div class="band"><h1>Friends</h1><p class="quiet" style="margin-top:16px">Loading…</p></div>'; return; }
   if (!user) { if ($('a-mail') && v.contains($('a-mail')) && ($('a-mail').value || $('a-pass').value)) return; $('v-progress').innerHTML = '';
     v.innerHTML = `<div class="band"><h1>${invited ? `@${esc(invited)} wants to train with you` : 'Train with friends'}</h1><p style="margin-top:14px;max-width:60ch">${invited ? 'Rack Atlas is where you log your lifts at any Anytime Fitness in Singapore and see how your friends are getting on.' : 'See when your friends train, compare your bests and keep each other going.'}</p>
     <ol class="steps"><li><b>Create an account</b></li><li><b>Pick a username</b></li><li><b>${invited ? inv.code ? `You and @${esc(invited)} are friends` : `@${esc(invited)} gets your request` : 'Invite your friends'}</b></li></ol>${authForm(true)}${invited && inv.code ? `<p class="quiet" style="margin-top:16px;max-width:60ch">You and @${esc(invited)} will see each other’s workouts, bests and check-ins. Never bodyweight, notes or email.</p>` : ''}</div>`; return; }
@@ -910,9 +914,38 @@ const doneText = s => { const d = dayAt(s), l = pals().map(other).filter(i => P.
 const sessionsBox = () => { const l = meetups().filter(s => { const e = ended(s); return s.going === true ? e > 0 ? Date.now() - e < 432e5 : !e : s.going === undefined && s.at > Date.now() - 2 * 36e5 && P.with?.[dayAt(s) + '|' + s.o] === undefined; }), need = s => begun(s) ? 0 : ended(s) > 0 ? 3 : s.going === undefined ? 1 : 2; l.sort((a, b) => need(a) - need(b) || a.at - b.at); const top3 = Math.max(3, l.filter(begun).length); return `<h2 class="sub">Train together</h2>${l.length ? (rowOf => `<ul class="plans">${l.slice(0, top3).map(rowOf).join('')}</ul>${l.length > top3 ? `<details id="fr-more" class="rest2"><summary>Show ${l.length - top3} more</summary><ul class="plans">${l.slice(top3).map(rowOf).join('')}</ul></details>` : ''}`)(s => { const j = joining(s), id = esc(s.o + '|' + s.i), all = [...(s.mine ? ['You'] : ['@' + s.n, ...(s.going ? ['you'] : [])]), ...j]; const fin = ended(s) > 0, on = begun(s); return `<li><div><b>${esc(slot(s.at))}</b>${fin ? ' <span class="pb">Finished</span>' : ''}<p>${byId[s.g] ? `<a href="#outlet-${esc(s.g)}">${esc(byId[s.g].name)}</a>` : 'Outlet not listed'}${s.w ? `<span class="quiet"> ${esc(s.w)}</span>` : ''}</p><p class="quiet">${fin ? esc(doneText(s)) : on && s.at <= Date.now() && !(s.mine && !j.length) ? '' : s.mine && !j.length ? s.at > Date.now() ? 'Waiting for someone to join' : 'Nobody tapped I’m in' : esc(who(all)) + (all.length === 1 ? ' is going' : ' are going')}</p>${s.p ? `<p class="quiet">${s.mine ? F.priv?.[s.i] ? `Only ${esc(who(names(F.priv[s.i].to)))} can see this` : 'Invite only' : 'Invite only'}</p>` : ''}</div>${fin ? `<div class="btns"><button class="ghost sm" data-act="reopen" data-id="${id}">Change</button></div>` : on ? wrapUp(s) : `<div class="btns">${s.mine ? `<button class="ghost sm" data-act="unplan" data-id="${esc(s.i)}">Cancel</button>` : s.going ? `<button class="ghost sm" data-act="notin" data-id="${id}">Can’t make it</button>` : `<button class="go sm" data-act="imin" data-id="${id}">I’m in</button><button class="ghost sm" data-act="notin" data-id="${id}">No</button>`}</div>`}</li>`; }) : '<p class="quiet">Say where and when you’re training, and friends can join.</p>'}<div class="btns" style="margin-top:12px"><a class="go" href="#plan">Plan a session</a></div>`; };
 const gymOptions = pick => { const near = gyms.filter(g => P.home === g.id || P.fav?.[g.id] || nVisits(g.id)), o = g => `<option value="${esc(g.id)}" ${g.id === pick ? 'selected' : ''}>${esc(g.name)}</option>`; return `<option value="">Choose your outlet</option>${near.length ? `<optgroup label="Yours">${near.map(o).join('')}</optgroup>` : ''}<optgroup label="All outlets">${gyms.filter(g => !near.includes(g) && !g.soon).map(o).join('')}</optgroup>`; };
 const usual = () => byId[P.home] && !byId[P.home].gone ? P.home : sets.length && byId[sets[sets.length - 1].g] && !byId[sets[sets.length - 1].g].gone ? sets[sets.length - 1].g : '';
+/* Feedback about the app itself. What you sent is remembered on this device, to show what came of it. */
+const KINDS = { idea: 'An idea', bug: 'Something isn’t working', other: 'Something else' }, STATE = { '': 'Sent', plan: 'Planned', done: 'Done', no: 'Not for now' };
+const sentNotes = () => (LS.get('aft-notes') || []).filter(n => isObj(n) && /^[0-9a-f]{24}$/.test(n.i)).slice(0, 30);
+let draft = { k: 'idea', x: '' }, inbox = null;
+const device = () => `${/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone or iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer'}, ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'Home Screen app' : 'browser'}`;
+const feedback = () => {
+  const v = $('v-feedback'); if ($('fbform')) { showNotes(); return; }
+  v.innerHTML = `<div class="band"><h1>Send feedback</h1><p style="margin:12px 0 22px;max-width:60ch">What would make Rack Atlas better for you? Every message is read before the app is next improved.</p>
+    <form id="fbform" class="form pick"><label>What’s it about?<select id="fb-k">${Object.entries(KINDS).map(([k, t]) => `<option value="${k}" ${draft.k === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Your feedback<textarea id="fb-x" rows="5" maxlength="2000"></textarea></label>
+    <div id="fb-n"></div><p class="quiet">Your app version and type of phone are sent too, to help with fixing things. Your lifts aren’t.</p><p id="fb-err" class="bad" role="alert"></p><div class="btns" style="margin-top:0"><button class="go">Send feedback</button></div></form><div id="fb-mine"></div></div><div id="fb-all"></div>`;
+  $('fb-x').value = draft.x; showNotes(); const mine = sentNotes(); inbox = null;
+  if (mine.length) cloud.notes(mine.map(n => n.i)).then(l => { const by = Object.fromEntries(l.map(n => [n.i, n])); LS.set('aft-notes', sentNotes().map(n => by[n.i] ? { ...n, s: by[n.i].s, r: by[n.i].r } : n)); if (view === 'feedback') showNotes(); }).catch(() => {});
+  if (LS.get('aft-inbox')) cloud.notes(null, LS.get('aft-inbox')).then(l => { inbox = l; if (view === 'feedback') showInbox(); }).catch(e => { if (e?.code === 401) LS.set('aft-inbox', ''); });
+};
+const showNotes = () => {
+  const n = $('fb-n'), l = sentNotes(); if (F.me && !n.firstChild) n.innerHTML = `<label class="check"><input type="checkbox" id="fb-named" checked>Send with my username, @${esc(F.me.name)}</label>`; else if (!F.me) n.innerHTML = '';
+  $('fb-mine').innerHTML = l.length ? `<h2 class="sub">What you’ve sent</h2><ul class="rlist notes">${l.map(n => `<li><div><p>${esc(n.x)}</p><p class="quiet">${niceDay(dayOf(new Date(n.t)))}</p>${n.r ? `<p><b>Reply:</b> ${esc(n.r)}</p>` : ''}</div><b>${STATE[n.s] || STATE['']}</b></li>`).join('')}</ul>` : '';
+};
+const sendNote = async () => {
+  const x = $('fb-x').value.trim(), k = $('fb-k').value, b = $('fbform').querySelector('.go'), named = !!$('fb-named')?.checked; if (!x) { $('fb-err').textContent = 'Write something first.'; $('fb-x').focus(); return; } if (b.disabled) return;
+  b.disabled = true; b.textContent = 'Sending…'; $('fb-err').textContent = ''; let bad = '';
+  try { const i = await cloud.note({ k, x, v: document.documentElement.dataset.version || '', d: device() }, named); LS.set('aft-notes', [{ i, x: x.slice(0, 300), t: Date.now(), s: '', r: '' }, ...sentNotes()].slice(0, 30)); draft = { k: 'idea', x: '' }; toast('Sent. Thank you.', true); }
+  catch (e) { bad = e?.code === 429 ? 'That’s a lot of feedback for one day. Try again tomorrow.' : 'That didn’t send. Your words are still here, so try again when you have signal.'; }
+  if (!$('fbform')) return; if (bad) { $('fb-err').textContent = bad; b.disabled = false; b.textContent = 'Send feedback'; } else { document.activeElement?.blur(); $('v-feedback').innerHTML = ''; feedback(); }
+};
+/* Everyone's feedback, for whoever holds the private inbox link. */
+const showInbox = () => { const el = $('fb-all'); if (!el || !inbox) return;
+  el.innerHTML = `<div class="band pale"><h2>Everyone’s feedback</h2><p class="quiet">Only you see this, because you opened the private inbox link on this device. ${inbox.length ? `${plural(inbox.filter(n => !n.s).length, 'message')} not dealt with yet.` : 'Nothing yet.'}</p>${inbox.length ? `<div class="btns"><button class="ghost" data-act="copynotes">Copy all</button></div>` : ''}<ul class="rlist notes">${inbox.map(n => `<li><div><p class="quiet">${esc(KINDS[n.k] || '')}, ${n.n ? '@' + esc(n.n) : 'no name'}, ${niceDay(dayOf(new Date(n.t)))}, ${esc(n.d)}</p><p>${esc(n.x)}</p><div class="row"><label>Status<select data-note="${esc(n.i)}" data-f="s">${Object.entries({ ...STATE, '': 'New', del: 'Delete it' }).map(([k, t]) => `<option value="${k}" ${n.s === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Reply<input data-note="${esc(n.i)}" data-f="r" maxlength="500" value="${esc(n.r)}"></label></div></div></li>`).join('')}</ul></div>`; };
+const markNote = async el => { const n = inbox?.find(n => n.i === el.dataset.note); if (!n) return; const was = { ...n }; n[el.dataset.f] = el.value.trim(); try { await cloud.mark({ i: n.i, s: n.s, r: n.r }, LS.get('aft-inbox')); if (n.s === 'del') { inbox = inbox.filter(q => q !== n); showInbox(); } toast('Saved'); } catch { Object.assign(n, was); el.value = was[el.dataset.f]; toast('That didn’t save. Try again.'); } };
 const planPage = () => {
   const v = $('v-plan'); if ($('planform')) return;
-  if (!F.me) { v.innerHTML = `<div class="band"><p><a class="back" href="#friends">All friends</a></p><p>${user && !F.on ? 'Loading…' : 'Sign in and pick a username on the Friends page first.'}</p></div>`; return; }
+  if (!F.me) { v.innerHTML = `<div class="band"><p><a class="back" href="#friends">All friends</a></p><p>${waiting || user && !F.on ? 'Loading…' : 'Sign in and pick a username on the Friends page first.'}</p></div>`; return; }
   const t = new Date(), days = [...Array(14)].map((_, i) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + i)), late = t.getHours() >= 19;
   v.innerHTML = `<div class="band"><p><a class="back" href="#friends">All friends</a></p><h1 style="margin:10px 0 20px">Plan a session</h1><form id="planform" class="form pick"><div class="combo"><label for="pl-q">Outlet</label><input id="pl-q" role="combobox" aria-expanded="false" aria-controls="pl-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Type a name, street or MRT" value="${esc(byId[usual()]?.name || '')}"><input id="pl-g" type="hidden" value="${esc(usual())}"><ul id="pl-list" role="listbox" aria-label="Outlets" hidden></ul></div><div class="row"><label>Day<select id="pl-d">${days.map((d, i) => `<option value="${dayOf(d)}" ${i === (late ? 1 : 0) ? 'selected' : ''}>${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}</option>`).join('')}</select></label><label>Time<select id="pl-t">${[...Array(96)].map((_, i) => { const h = Math.floor(i / 4), m = i % 4 * 15; return `<option value="${pad(h)}:${pad(m)}" ${i === 76 ? 'selected' : ''}>${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}</option>`; }).join('')}</select></label></div><label>What are you training? (optional)<input id="pl-w" maxlength="40" autocomplete="off" placeholder="Legs, push day, cardio"></label>${pals().length ? `<fieldset class="whom"><legend>Who can see it and join?</legend><label class="check"><input type="radio" name="pl-who" value="all" checked>All my friends</label><label class="check"><input type="radio" name="pl-who" value="some">Only people I choose</label><div id="pl-some" hidden>${pals().length > 1 ? '<input id="pl-f" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Filter friends" placeholder="Type a username">' : ''}<div class="picks">${pals().map(l => `<label class="check"><input type="checkbox" value="${esc(other(l))}">@${esc(nameOf(l))}</label>`).join('')}</div><p id="pl-none" class="quiet" hidden>No friend matches that.</p></div></fieldset>` : ''}<p class="quiet">Anyone going with notifications on gets a reminder an hour before.</p><p id="pl-err" class="bad" role="alert"></p><div class="btns" style="margin-top:0"><button class="go">Send invite</button></div></form></div>`;
 };
@@ -1067,8 +1100,9 @@ const addFriend = async f => {
     LS.set('aft-invite', ''); i.value = ''; document.activeElement?.blur(); toast(t);
   } catch (e) { er.textContent = e?.say || WHY(e); } finally { b.disabled = false; if (!er.textContent) friends(); }
 };
-document.addEventListener('submit', e => { if (e.target.id === 'nameform') { e.preventDefault(); claimName(e.target); } else if (e.target.id === 'addform') { e.preventDefault(); addFriend(e.target); } else if (e.target.id === 'planform') { e.preventDefault(); addPlan(); } });
-document.addEventListener('change', e => { if (e.target.id === 'fr-gym') { F.gym = e.target.value; return; } if (e.target.name === 'pl-who') { $('pl-some').hidden = e.target.value !== 'some'; return; } const al = e.target.dataset?.alert; if (al) { put('profile', { mute: { [al]: !e.target.checked } }); shareSoon(); return; } if (e.target.id === 'fr-aim') { const n = +e.target.value; e.target.blur(); put('profile', { aim: n }); shareSoon(); return; } if (e.target.id !== 'f-hid') return; const on = !e.target.checked, was = F.hid; F.hid = on; cloud.friends.hide(F.me.name, on).then(() => toast(on ? 'Only your invite link can add you now' : 'People can find you by username'), x => { F.hid = was; toast(WHY(x)); friends(); }); });
+document.addEventListener('submit', e => { if (e.target.id === 'nameform') { e.preventDefault(); claimName(e.target); } else if (e.target.id === 'addform') { e.preventDefault(); addFriend(e.target); } else if (e.target.id === 'planform') { e.preventDefault(); addPlan(); } else if (e.target.id === 'fbform') { e.preventDefault(); sendNote(); } });
+document.addEventListener('input', e => { if (e.target.id === 'fb-x') draft.x = e.target.value; });
+document.addEventListener('change', e => { if (e.target.id === 'fb-k') { draft.k = e.target.value; return; } if (e.target.dataset?.note) { markNote(e.target); return; } if (e.target.id === 'fr-gym') { F.gym = e.target.value; return; } if (e.target.name === 'pl-who') { $('pl-some').hidden = e.target.value !== 'some'; return; } const al = e.target.dataset?.alert; if (al) { put('profile', { mute: { [al]: !e.target.checked } }); shareSoon(); return; } if (e.target.id === 'fr-aim') { const n = +e.target.value; e.target.blur(); put('profile', { aim: n }); shareSoon(); return; } if (e.target.id !== 'f-hid') return; const on = !e.target.checked, was = F.hid; F.hid = on; cloud.friends.hide(F.me.name, on).then(() => toast(on ? 'Only your invite link can add you now' : 'People can find you by username'), x => { F.hid = was; toast(WHY(x)); friends(); }); });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.pal; if (d) openPal[e.target.open ? 'add' : 'delete'](palId + d); }, true);
 /* A second tap confirms what can't be undone. */
 const twice = (k, t, f) => { if (twice.k !== k) { twice.k = k; setTimeout(() => { twice.k = ''; }, 6000); toast(t); return; } twice.k = ''; f(); };
@@ -1076,14 +1110,15 @@ const did = (p, t) => p.then(() => t && toast(t), e => toast(WHY(e)));
 
 /* ---------- routing and events ---------- */
 let view = '';
-const refresh = () => { derive(); if (view === 'outlets') outlets(); else if (view === 'gym') gymPage(); else if (view === 'log') logPage(); else if (view === 'progress') progress(); else if (view === 'compare') compare(); else if (view === 'friends') friends(); else if (view === 'friend') friendPage(); else if (view === 'plan') planPage(); };
+const refresh = () => { derive(); if (view === 'outlets') outlets(); else if (view === 'gym') gymPage(); else if (view === 'log') logPage(); else if (view === 'progress') progress(); else if (view === 'compare') compare(); else if (view === 'friends') friends(); else if (view === 'friend') friendPage(); else if (view === 'plan') planPage(); else if (view === 'feedback') feedback(); };
 const route = () => {
+  const key = location.hash.match(/^#inbox-([A-Za-z0-9]{32,90})$/)?.[1]; if (key) { LS.set('aft-inbox', key); history.replaceState(null, '', '#feedback'); }
   const h = location.hash.slice(1); gymId = h.startsWith('outlet-') ? h.slice(7) : null; palId = h.startsWith('friend-') ? h.slice(7) : null; const inv = h.match(/^(?:add-([a-z][a-z0-9_]{2,19})|join-([a-z][a-z0-9_]{2,19})-([A-Za-z0-9]{6,128})-([A-Za-z0-9]{16,40}))$/i); if (inv) { LS.set('aft-invite', inv[1] ? { n: inv[1].toLowerCase() } : { n: inv[2].toLowerCase(), id: inv[3], code: inv[4] }); if (cloud?.on) { history.replaceState(null, '', '#friends'); return route(); } }
-  const n = gymId ? 'gym' : palId && cloud?.on ? 'friend' : ['log', 'progress', 'compare', ...(cloud?.on ? ['friends', 'plan'] : [])].includes(h) ? h : 'outlets';
+  const n = gymId ? 'gym' : palId && cloud?.on ? 'friend' : ['log', 'progress', 'compare', ...(cloud?.on ? ['friends', 'plan'] : []), ...(cloud?.push ? ['feedback'] : [])].includes(h) ? h : 'outlets';
   if (document.activeElement?.closest?.('main')) document.activeElement.blur();
-  view = n; for (const k of ['outlets', 'gym', 'log', 'progress', 'compare', 'friends', 'friend', 'plan']) $('v-' + k).hidden = k !== n;
+  view = n; $('fb-go').hidden = !cloud?.push || n === 'feedback'; for (const k of ['outlets', 'gym', 'log', 'progress', 'compare', 'friends', 'friend', 'plan', 'feedback']) $('v-' + k).hidden = k !== n;
   document.querySelectorAll('.top nav a').forEach(a => a.getAttribute('href') === '#' + (['gym', 'compare'].includes(n) ? 'outlets' : ['friend', 'plan'].includes(n) ? 'friends' : n) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  $('v-plan').innerHTML = ''; showStatus(); refresh(); scrollTo(0, 0);
+  $('v-plan').innerHTML = $('v-feedback').innerHTML = ''; showStatus(); refresh(); scrollTo(0, 0);
 };
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
 let toastT = 0; const toast = (t, win, undo) => { const o = $('toast'); o.textContent = t; o.className = win ? 'win' : ''; if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { undo(); o.hidden = true; }; o.append(b); } o.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { o.hidden = true; }, undo ? 8000 : 4000); };
@@ -1138,6 +1173,7 @@ const acts = {
     if (ok) { LS.set('aft-unsaved', 0); showStatus(); } toast(ok ? 'Backup copied. Paste it somewhere safe.' : 'Copying was blocked. Select the text below and copy it.');
   },
   restore: () => { const t = $('b-in').value; if (!t.trim()) { toast('Paste your backup first.'); return; } $('b-in').value = ''; restore(t); },
+  copynotes: async () => { try { await navigator.clipboard.writeText(inbox.map(n => `${dayOf(new Date(n.t))} [${n.k}] [${n.s || 'new'}] ${n.n ? '@' + n.n : 'no name'} (${n.d}, ${n.v})\n${n.x}${n.r ? '\nReply: ' + n.r : ''}`).join('\n\n')); toast('Copied'); } catch { toast('This browser blocked copying.'); } },
   google: () => auth('google'), forgot: () => auth('forgot'),
   accept: id => did(cloud.friends.answer(id, true).then(() => { const l = F.links.find(i => i.id === id); if (l) ring(other(l), 'accepted', dayOf(), {}, true); }), 'You’re now friends'), decline: id => { did(cloud.friends.answer(id, false), 'Request declined'); newCode().catch(() => {}); }, unask: id => did(cloud.friends.drop(id), 'Request cancelled'),
   unfriend: id => twice(id, 'Tap again to remove them. Neither of you will see the other’s workouts.', () => { const l = F.links.find(i => i.id === id), off = {}; if (l) for (const [k] of live(P.going)) if (k.startsWith(other(l) + '|')) off[k] = 0; if (Object.keys(off).length) { put('profile', { going: off }); shareNow(); } go('friends'); did(cloud.friends.drop(id), 'Friend removed'); newCode().catch(() => {}); }),
@@ -1173,7 +1209,7 @@ const acts = {
   retry: () => { if (!pend.length) { location.reload(); return; } stuck = false; showStatus(); flush(); },
   csv: async () => { const q = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }; const t = 'date,outlet,exercise,weight_kg,reps,effort,note,superset\n' + sets.map(s => [s.d, byId[s.g]?.name || s.g, EX[s.x]?.[0] || s.x, s.w, s.r, s.e === 'W' ? 'warm-up' : s.e, s.n, s.p].map(q).join(',')).join('\n'); try { await navigator.clipboard.writeText(t); toast(sets.length + (sets.length === 1 ? ' set' : ' sets') + ' copied. Paste into a spreadsheet.'); } catch { toast('Your browser blocked copying.'); } }
 };
-const AUTH = { 'auth/invalid-credential': 'That email and password don’t match an account.', 'auth/wrong-password': 'That email and password don’t match an account.', 'auth/user-not-found': 'That email and password don’t match an account.', 'auth/email-already-in-use': 'That email already has an account. Sign in, or reset the password.', 'auth/weak-password': 'Use at least 8 characters.', 'auth/invalid-email': 'Check the email address.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/network-request-failed': 'You seem to be offline.', 'auth/popup-blocked': 'Your browser blocked the Google window. Allow it, or use email.' };
+const AUTH = { 'auth/invalid-credential': 'That email and password don’t match an account.', 'auth/wrong-password': 'That email and password don’t match an account.', 'auth/user-not-found': 'That email and password don’t match an account.', 'auth/email-already-in-use': 'That email already has an account. Sign in, or reset the password.', 'auth/weak-password': 'Use at least 8 characters.', 'auth/invalid-email': 'Check the email address.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/network-request-failed': 'You seem to be offline.', 'auth/popup-blocked': 'Your browser blocked the Google window. Tap it once more, or use email.' };
 let authing = false;
 const auth = async how => {
   const m = $('a-mail').value.trim(), w = $('a-pass').value, say = t => { const p = $('a-err'); if (p) p.textContent = t; }; say(''); if (authing) return;

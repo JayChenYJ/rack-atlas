@@ -1,4 +1,4 @@
-/* Phone notifications between friends, and reminders people set for themselves.
+/* Phone notifications between friends, reminders people set for themselves, and the feedback people send about the app.
    It holds no lifts and no Firebase key. Each request carries the sender's own sign-in, and this reads the friend's
    share page with it, so firestore.rules decides: if you aren't friends, the read is refused and nothing is sent.
    The signing key is made here on first use and never leaves Cloudflare. */
@@ -32,6 +32,9 @@ export class Post extends DurableObject {
       /* Where to reach people who asked for notifications, and their own reminders. Both go when they turn notifications off. */
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS people (uid TEXT PRIMARY KEY, n TEXT, subs TEXT, mute TEXT, t INTEGER)');
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS later (uid TEXT, i TEXT, t INTEGER, body TEXT, PRIMARY KEY (uid, i))');
+      /* Feedback. `who` is a scrambled address kept for a day, only to stop floods. */
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS notes (i TEXT PRIMARY KEY, t INTEGER, k TEXT, x TEXT, n TEXT, v TEXT, d TEXT, s TEXT, r TEXT)');
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (who TEXT, t INTEGER)');
       let k = await ctx.storage.get('key');
       if (!k) { const p = await crypto.subtle.generateKey(SIG, true, ['sign', 'verify']); k = { priv: await crypto.subtle.exportKey('jwk', p.privateKey), pub: b64(await crypto.subtle.exportKey('raw', p.publicKey)) }; await ctx.storage.put('key', k); }
       this.pub = k.pub; this.priv = await crypto.subtle.importKey('jwk', k.priv, SIG, false, ['sign']);
@@ -86,6 +89,16 @@ export class Post extends DurableObject {
     if (at) { const p = s.days?.extra?.push, sub = Array.isArray(p) && p.find(x => x?.e === e); if (!sub) return 403; sql.exec("INSERT INTO later VALUES (?, 'rest', ?, ?)", me, at, JSON.stringify({ k: 'rest', n: s.name, sub })); }
     await this.wake(); return 200;
   }
+  async note(token, { k, x, v, d }, ip) {
+    const sql = this.ctx.storage.sql, now = Date.now(), who = await sha(this.pub + Math.floor(now / 864e5) + ip), count = (w, ...a) => sql.exec(`SELECT COUNT(*) AS c FROM hits ${w}`, ...a).one().c;
+    sql.exec('DELETE FROM hits WHERE t < ?', now - 864e5); if (count('WHERE who = ?', who) >= 10 || count('') >= 300) return { s: 429 };
+    /* The name is read from the sender's own page with their sign-in, so nobody can sign as someone else. */
+    const me = token && this.who(token), n = me ? (await this.read(token, 'share/' + me, 'name').catch(() => null))?.name || '' : '', i = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+    sql.exec('INSERT INTO hits VALUES (?, ?)', who, now); sql.exec("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, '', '')", i, now, k, x, n, v, d); sql.exec('DELETE FROM notes WHERE i NOT IN (SELECT i FROM notes ORDER BY t DESC LIMIT 3000)');
+    return { s: 200, b: i };
+  }
+  notes(ids) { const sql = this.ctx.storage.sql; return ids ? ids.flatMap(i => sql.exec('SELECT i, s, r FROM notes WHERE i = ?', i).toArray()) : sql.exec('SELECT * FROM notes ORDER BY t DESC LIMIT 500').toArray(); }
+  mark({ i, s, r }) { const sql = this.ctx.storage.sql; if (s === 'del') sql.exec('DELETE FROM notes WHERE i = ?', i); else sql.exec('UPDATE notes SET s = ?, r = ? WHERE i = ?', s, r, i); }
   async wake() { const t = this.ctx.storage.sql.exec('SELECT MIN(t) AS t FROM later').one().t; if (t) await this.ctx.storage.setAlarm(Math.max(t, Date.now() + 500)); else await this.ctx.storage.deleteAlarm(); }
   async alarm() {
     const sql = this.ctx.storage.sql, now = Date.now(), due = sql.exec('SELECT later.uid, i, later.t, body, subs FROM later LEFT JOIN people ON people.uid = later.uid WHERE later.t <= ? ORDER BY later.t LIMIT 10', now).toArray();
@@ -102,6 +115,8 @@ export class Post extends DurableObject {
   }
 }
 
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const NOTE = /^[0-9a-f]{24}$/, words = (v, n) => typeof v === 'string' && v.length <= n;
 const valid = m => m && UID.test(m.to) && KINDS.includes(m.k) && (m.k === 'test' || DAY.test(m.d) && Math.abs(Date.now() - Date.parse(m.d)) < 9 * 864e5) && (!['plan', 'in', 'off'].includes(m.k) ? m.i === undefined : PID.test(m.i) && GYM.test(m.g) && soon(m.at));
 const soon = t => Number.isInteger(t) && t > Date.now() - 864e5 && t < Date.now() + 16 * 864e5, upTo = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 const fine = r => r && /^[A-Za-z0-9|]{1,170}$/.test(r.i) && soon(r.t) && (r.k === 'remind' ? GYM.test(r.g) && soon(r.at) : r.k === 'streak' && upTo(r.need, 1, 7) && upTo(r.run, 0, 999));
@@ -111,6 +126,15 @@ export default {
     if (req.method === 'OPTIONS') return say(204);
     const post = env.POST.get(env.POST.idFromName('one'));
     if (req.method === 'GET' && at === '/key') return say(200, await post.key());
+    if (at === '/feedback' || at === '/feedback/mark') {
+      const key = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), list = l => { cors['Content-Type'] = 'application/json'; cors['Cache-Control'] = 'no-store'; return say(200, JSON.stringify(l)); }, owner = async () => key.length >= 32 && key.length < 100 && await sha(key) === env.INBOX;
+      if (req.method === 'GET') { const ids = new URL(req.url).searchParams.get('ids'); if (ids !== null) return list(await post.notes(ids.split(',').filter(i => NOTE.test(i)).slice(0, 30))); return await owner() ? list(await post.notes()) : say(401); }
+      if (req.method !== 'POST') return say(404);
+      const body = await req.text(); let m; try { m = body.length < 20000 && JSON.parse(body); } catch {} if (!m) return say(400);
+      if (at === '/feedback/mark') { if (!await owner()) return say(401); if (!NOTE.test(m.i) || !['', 'plan', 'done', 'no', 'del'].includes(m.s) || !words(m.r, 500)) return say(400); await post.mark(m); return say(200); }
+      if (req.headers.get('Origin') !== env.ORIGIN || !['idea', 'bug', 'other'].includes(m.k) || !words(m.x, 2000) || !m.x.trim() || !words(m.v, 20) || !words(m.d, 60) || key.length > 5000) return say(400);
+      try { const o = await post.note(key, { k: m.k, x: m.x.trim(), v: m.v, d: m.d }, req.headers.get('CF-Connecting-IP') || ''); return say(o.s, o.b); } catch { return say(502); }
+    }
     if (req.method === 'GET') return say(200, 'Rack Atlas notifications are running.');
     if (req.method !== 'POST' || !['/send', '/plan', '/rest'].includes(at)) return say(404);
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), text = await req.text(); let m; try { m = text.length < 8000 && JSON.parse(text); } catch {}

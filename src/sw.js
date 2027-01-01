@@ -12,7 +12,7 @@ self.addEventListener('fetch', e => {
     const net = fetch(e.request, u.origin === location.origin ? { cache: 'no-cache' } : {}).then(r => { if (r.ok || r.type === 'opaque') c.put(e.request, r.clone()); return r; });
     if (!had) return net;
     if (u.searchParams.has('v')) { e.waitUntil(net.catch(() => {})); return had; }
-    return Promise.race([net.then(r => r.ok ? r : had).catch(() => had), new Promise(r => setTimeout(() => r(had), 2500))]);
+    return Promise.race([net.then(r => r.ok ? r : had).catch(() => had), new Promise(r => setTimeout(() => r(had), 1000))]);
   })());
 });
 /* Notifications from friends. The message only says what happened and who did it; the words are here. */

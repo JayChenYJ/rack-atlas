@@ -1,6 +1,6 @@
 /* The page itself comes from the network first, so opening the app always gets the newest version; its saved copy is only for no
    or very slow signal. Everything else is named by version, so a saved copy is already the right one and opens at once. */
-const CACHE = 'rack-atlas-fb64a0eff4c0', CORE = ["./","app.css?v=fb64a0eff4c0","config.js?v=fb64a0eff4c0","cloud.js?v=fb64a0eff4c0","app.js?v=fb64a0eff4c0","site.js?v=fb64a0eff4c0","outlets.json?v=fb64a0eff4c0","map.json?v=fb64a0eff4c0","postal.json?v=fb64a0eff4c0","manifest.webmanifest"];
+const CACHE = 'rack-atlas-793b5c8994d7', CORE = ["./","app.css?v=793b5c8994d7","config.js?v=793b5c8994d7","cloud.js?v=793b5c8994d7","app.js?v=793b5c8994d7","site.js?v=793b5c8994d7","outlets.json?v=793b5c8994d7","map.json?v=793b5c8994d7","postal.json?v=793b5c8994d7","manifest.webmanifest"];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('rack-atlas-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', e => {
@@ -12,7 +12,7 @@ self.addEventListener('fetch', e => {
     const net = fetch(e.request, u.origin === location.origin ? { cache: 'no-cache' } : {}).then(r => { if (r.ok || r.type === 'opaque') c.put(e.request, r.clone()); return r; });
     if (!had) return net;
     if (u.searchParams.has('v')) { e.waitUntil(net.catch(() => {})); return had; }
-    return Promise.race([net.then(r => r.ok ? r : had).catch(() => had), new Promise(r => setTimeout(() => r(had), 2500))]);
+    return Promise.race([net.then(r => r.ok ? r : had).catch(() => had), new Promise(r => setTimeout(() => r(had), 1000))]);
   })());
 });
 /* Notifications from friends. The message only says what happened and who did it; the words are here. */
