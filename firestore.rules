@@ -1,10 +1,54 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
-    // Each person reads and writes only their own lifts. Nothing else exists.
+    function me() { return request.auth.uid; }
+    function signedIn() { return request.auth != null; }
+    function goodName(n) { return n.matches('^[a-z][a-z0-9_]{2,19}$') && !(n in ['admin', 'administrator', 'support', 'official', 'moderator', 'rackatlas', 'rack_atlas', 'anytimefitness', 'anytime_fitness']); }
+
+    // Each person's own lifts, bodyweight and notes. Nobody else can ever read these, friends included.
     match /users/{uid}/log/{id} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid && id.matches('^(profile|m-[0-9]{4}-[0-9]{2})$');
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid && id.matches('^(profile|m-[0-9]{4}-[0-9]{2})$');
+    }
+
+    // A username and whose it is. You can look one up if you know it, but never list them. One each.
+    match /names/{name} {
+      allow get: if signedIn();
+      allow create: if signedIn() && goodName(name) && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == me()
+        && getAfter(/databases/$(db)/documents/share/$(me())).data.name == name;
+      allow delete: if signedIn() && resource.data.uid == me()
+        && (!existsAfter(/databases/$(db)/documents/share/$(me())) || getAfter(/databases/$(db)/documents/share/$(me())).data.name != name);
+    }
+
+    // What a person shows friends: workouts, bests and check-ins. Only they can write it, only accepted friends can read it.
+    match /share/{uid} {
+      function pair() { return me() < uid ? me() + '_' + uid : uid + '_' + me(); }
+      function holds(n) { return getAfter(/databases/$(db)/documents/names/$(n)).data.uid == uid; }
+      allow get: if signedIn() && (me() == uid || get(/databases/$(db)/documents/links/$(pair())).data.ok == true);
+      allow create: if signedIn() && me() == uid && shape() && holds(request.resource.data.name);
+      allow update: if signedIn() && me() == uid && shape() && (request.resource.data.name == resource.data.name
+        || (holds(request.resource.data.name) && !existsAfter(/databases/$(db)/documents/names/$(resource.data.name))));
+      allow delete: if signedIn() && me() == uid && !existsAfter(/databases/$(db)/documents/names/$(resource.data.name));
+      function shape() { return request.resource.data.keys().hasOnly(['name', 'at', 'days', 'bests']) && request.resource.data.name is string && request.resource.data.days is map && request.resource.data.bests is map; }
+    }
+
+    // A friend request or friendship between two people, seen only by those two.
+    // ok: accepted. no: declined, which also stops the sender asking again.
+    match /links/{id} {
+      allow read: if signedIn() && me() in resource.data.users;
+      allow create: if signedIn() && asks(request.resource.data);
+      allow update: if signedIn() && me() in resource.data.users && resource.data.from != me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok', 'no'])
+        && request.resource.data.ok is bool && request.resource.data.no is bool;
+      allow delete: if signedIn() && me() in resource.data.users
+        && (resource.data.from != me() || resource.data.no == false || !existsAfter(/databases/$(db)/documents/share/$(me())));
+      function asks(d) {
+        return d.keys().hasOnly(['users', 'names', 'from', 'ok', 'no', 'at']) && d.from == me() && d.ok == false && d.no == false
+          && d.users.size() == 2 && d.users[0] < d.users[1] && id == d.users[0] + '_' + d.users[1] && me() in d.users
+          && d.names.keys().hasOnly(d.users)
+          && get(/databases/$(db)/documents/names/$(d.names[d.users[0]])).data.uid == d.users[0]
+          && get(/databases/$(db)/documents/names/$(d.names[d.users[1]])).data.uid == d.users[1];
+      }
     }
   }
 }

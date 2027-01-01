@@ -10,7 +10,7 @@ The same app as the claude.ai page, at its own address, with sign-in so each per
 2. **Firebase** (console.firebase.google.com), a new project on the free plan:
    - Authentication > Sign-in method: turn on Email/Password. Google is optional.
    - Authentication > Settings > Authorized domains: add the site's address, such as `name.github.io`.
-   - Firestore Database: create it (Singapore is `asia-southeast1`), then paste `firestore.rules` under Rules and publish. Don't skip this: it keeps lifts private.
+   - Firestore Database: create it (Singapore is `asia-southeast1`), then paste `firestore.rules` under Rules and publish. Don't skip this: it keeps lifts private. Do it again whenever that file changes; Friends stays off until the live rules match it.
    - Project settings > Your apps > Web app: copy the settings object.
 3. Put that object in `src/config.js` as `firebase`, set `google: true` if you turned Google on, then build and push.
 

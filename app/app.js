@@ -64,7 +64,7 @@ const flush = async () => {
     }
     pend.shift(); LS.set('aft-pending', pend); stuck = false;
   }
-  busy = false; if (moving && mode === 'db') { moving = false; LS.set('aft-local', {}); LS.set('aft-unsaved', 0); toast('Your earlier lifts are now in your account.'); } showStatus(); overlay();
+  busy = false; if (moving && mode === 'db') { moving = false; LS.set('aft-local', {}); LS.set('aft-unsaved', 0); toast('Your earlier lifts are now in your account.'); } showStatus(); overlay(); shareSoon();
 };
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const showStatus = () => {
@@ -88,7 +88,7 @@ const attach = (c, late) => {
       /* Lifts logged here before the account could be reached move into it once. */
       const old = LS.get('aft-local') || {}; if (Object.keys(old).length) { pend = [...Object.keys(old).map(id => ({ id, data: old[id] })), ...pend]; moving = true; }
       flush(); }
-    if (!demo) overlay(); showStatus();
+    if (!demo) overlay(); showStatus(); shareSoon();
   }, e => { if (my !== gen) return; clearTimeout(late); if (e?.code === 'invalid_argument') { goLocal(); return; } stuck = ready ? e?.code || 'error' : 'late'; showStatus(); });
 };
 const lateTimer = () => setTimeout(() => { if (!ready) { stuck = 'late'; showStatus(); } }, 10000);
@@ -97,7 +97,7 @@ const connect = async () => {
   real = LS.get('aft-local') || {}; if (pend.length || Object.keys(real).length) overlay();
   if (cloud) {
     let off = null;
-    cloud.onUser(u => { off?.(); off = null; const was = user; user = u; if (was && !u) { pend = []; LS.set('aft-pending', pend); LS.set('aft-local', {}); LS.set('aft-unsaved', 0); }
+    cloud.onUser(u => { off?.(); off = null; meet(u); const was = user; user = u; if (was && !u) { pend = []; LS.set('aft-pending', pend); LS.set('aft-local', {}); LS.set('aft-unsaved', 0); }
       if (u) off = attach(cloud.col(u.uid), lateTimer()); else goLocal(); if (!demo) refresh(); });
     return;
   }
@@ -131,7 +131,7 @@ const cleaned = d => {
     if (k === 'profile' && isObj(d[k])) {
       const p = d[k], o = out.profile = {}, map = (key, f) => { if (!isObj(p[key])) return; const q = {}; for (const i in p[key]) { const v = f(p[key][i]); if (v !== undefined) q[i] = v; } if (Object.keys(q).length) o[key] = q; }, n = v => isFinite(v) && v !== null ? +v : undefined;
       if (p.unit === 'lb' || p.unit === 'kg') o.unit = p.unit; if (typeof p.home === 'string') o.home = str(p.home, 40);
-      for (const key of ['fav', 'visits', 'goals', 'bw']) map(key, n); map('caps', n); map('rests', n); map('setup', v => str(v, 80));
+      for (const key of ['fav', 'visits', 'goals', 'bw']) map(key, n); map('caps', n); map('hide', v => v ? true : undefined); map('rests', n); map('setup', v => str(v, 80));
       map('rules', v => { if (!isObj(v)) return; const q = {}; for (const i of ['lo', 'hi', 'inc', 'bar']) if (+v[i] > 0) q[i] = +v[i]; return q; });
       map('gyms', v => { if (!isObj(v)) return; const q = {}; for (const i of ['sqft', 'racks', 'platforms', 'db']) if (n(v[i]) !== undefined) q[i] = +v[i]; for (const i of ['rating', 'crowd', 'note']) if (v[i]) q[i] = str(v[i], 300); return q; });
       map('custom', v => Array.isArray(v) && typeof v[0] === 'string' && MUSCLES.includes(v[1]) ? [str(v[0], 40), v[1], str(v[2], 12), +v[3] || 8, +v[4] || 12, +v[5] || 2.5] : undefined);
@@ -157,7 +157,7 @@ const SAVE = () => {
   if (cloud && user) { t = `Signed in as ${esc(user.email || 'you')}. Sign in on any phone or computer to see the same lifts.`; }
   else if (mode === 'local') { h = cloud?.on ? 'Keep your lifts for good' : 'Your lifts are only in this browser'; t = cloud?.on ? 'Sign in and your lifts are saved to your own account, on every device. Anything you’ve already logged here moves in with you.' : 'App updates keep them. Clearing your browser, or changing phones, would lose them, so take a backup now and then.' + (unsaved() ? ' <b>You have changes since your last backup.</b>' : n ? ' Your last backup is up to date.' : ''); }
   else if (!ready) { h = 'Looking for your saved lifts'; t = 'Anything you log now is kept on this device until they load.'; }
-  const auth = !cloud?.on ? '' : user ? `<div class="btns"><button class="ghost" data-act="signout">Sign out</button></div><details><summary>Delete my account</summary><p class="quiet">This removes your sign-in and every lift saved to it. It can’t be undone, so download a backup first.</p><button class="ghost" data-act="erase">Delete account and lifts</button></details>`
+  const auth = !cloud?.on ? '' : user ? `<div class="btns"><button class="ghost" data-act="signout">Sign out</button></div><details><summary>Delete my account</summary><p class="quiet">This removes your sign-in, every lift saved to it, your username and your friends. It can’t be undone, so download a backup first.</p><button class="ghost" data-act="erase">Delete account and lifts</button></details>`
     : `<form id="auth" class="form"><label>Email<input id="a-mail" type="email" autocomplete="username" required></label><label>Password<input id="a-pass" type="password" autocomplete="current-password" minlength="8" required></label><p id="a-err" role="alert"></p><div class="btns"><button class="go" name="in">Sign in</button><button class="ghost" type="button" data-act="signup">Create account</button></div><div class="btns">${cloud.google ? '<button class="ghost" type="button" data-act="google">Continue with Google</button>' : ''}<button class="ghost" type="button" data-act="forgot">Forgot password</button></div></form>`;
   return `<section class="save" id="safe"><h2>${h}</h2><p>${t}</p>${auth}${tools}${IMPORT()}</section>`;
 };
@@ -546,7 +546,7 @@ const parseCsv = (txt, gym, u) => {
 let dayN = 5; const openDays = new Set();
 const dayCard = (d, l) => {
   const work = l.filter(s => s.e !== 'W'), at = [...new Set(l.map(s => byId[s.g]?.name).filter(Boolean))].join(', '), pbs = work.filter(s => s.pb).length, ts = l.map(s => s.t).filter(Boolean), mins = Math.round((Math.max(...ts) - Math.min(...ts)) / 6e4), live = l.some(s => dayOf(new Date(s.t)) === s.d);
-  return `<details class="day" id="day-${d}" data-day="${d}" ${openDays.has(d) ? 'open' : ''}><summary><b>${parseDay(d).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</b>${pbs ? ` <span class="pb">${plural(pbs, 'PB')}</span>` : ''}<small>${[at, plural(work.length, 'set'), Math.round(show(work.reduce((n, s) => n + s.w * s.r, 0))).toLocaleString() + ' ' + unit(), live && mins > 4 && mins < 300 ? mins + ' min' : ''].filter(Boolean).map(esc).join(', ')}</small></summary>${openDays.has(d) ? todayGroups(l) + (work.length ? `<button class="ghost" data-act="run" data-id="day:${d}">Repeat this workout</button>` : '') : ''}</details>`;
+  return `<details class="day" id="day-${d}" data-day="${d}" ${openDays.has(d) ? 'open' : ''}><summary><b>${parseDay(d).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</b>${pbs ? ` <span class="pb">${plural(pbs, 'PB')}</span>` : ''}<small>${[at, plural(work.length, 'set'), Math.round(show(work.reduce((n, s) => n + s.w * s.r, 0))).toLocaleString() + ' ' + unit(), live && mins > 4 && mins < 300 ? mins + ' min' : '', F.me && P.hide?.[d] ? 'hidden from friends' : ''].filter(Boolean).map(esc).join(', ')}</small></summary>${openDays.has(d) ? todayGroups(l) + '<div class="btns dayb">' + (work.length ? `<button class="ghost" data-act="run" data-id="day:${d}">Repeat this workout</button>` : '') + (F.me ? `<button class="ghost" data-act="hideday" data-id="${d}">${P.hide?.[d] ? 'Show to friends' : 'Hide from friends'}</button>` : '') + '</div>' : ''}</details>`;
 };
 const workouts = () => {
   const m = new Map(); for (const s of sets) m.has(s.d) ? m.get(s.d).push(s) : m.set(s.d, [s]);
@@ -618,15 +618,142 @@ const sample = () => {
   return o;
 };
 
+/* ---------- friends ---------- */
+/* Needs an account. me: what friends see of you, or null before you choose a username. links: requests and friendships.
+   seen: what each friend shows you. Everything in links and seen was written by other people, so it is checked before use. */
+const F = { on: false, me: null, links: [], seen: {}, offs: {}, err: '', sent: '', off: null, t: 0 };
+let palId = null;
+const NAME = /^[a-z][a-z0-9_]{2,19}$/;
+const nameOf = l => { const u = l.users.find(i => i !== user?.uid), n = F.seen[u]?.name || l.names?.[u]; return NAME.test(n) ? n : 'someone'; };
+const other = l => l.users.find(i => i !== user?.uid);
+const pals = () => F.links.filter(l => l.ok === true && !l.wait).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+const asks = () => F.links.filter(l => !l.ok && !l.no && l.from !== user?.uid);
+const DAY = /^\d{4}-\d\d-\d\d$/;
+const checked = d => {
+  if (!d || !NAME.test(d.name)) return null;
+  const o = { name: d.name, days: {}, bests: {} }, n = (v, m) => Number.isFinite(v) && v >= 0 && v <= m ? v : 0;
+  for (const k of Object.keys(isObj(d.days) ? d.days : {}).filter(k => DAY.test(k) && k <= dayOf(new Date(Date.now() + 864e5))).sort().slice(-40)) { const v = d.days[k]; if (!isObj(v)) continue;
+    o.days[k] = { g: str(v.g, 40), pb: n(v.pb, 99), x: (Array.isArray(v.x) ? v.x : []).slice(0, 30).filter(isObj).map(x => ({ n: str(x.n, 60), s: str(x.s, 400).split(',').map(s => s.match(/^(\d{1,4}(?:\.\d{1,3})?)x(\d{1,3})$/)).filter(Boolean).map(m => ({ w: +m[1], r: +m[2] })) })).filter(x => x.s.length) }; }
+  for (const k of Object.keys(isObj(d.bests) ? d.bests : {}).slice(0, 120)) { const v = d.bests[k]; if (isObj(v) && n(v.r, 999)) o.bests[k] = { n: str(v.n, 60), w: n(v.w, 1500), r: v.r, d: DAY.test(v.d) ? v.d : '' }; }
+  return o;
+};
+/* What friends get: the last 30 training days and best sets. Never bodyweight, notes, effort, goals or email. */
+const shareable = () => {
+  const hid = d => P.hide?.[d], days = {}, by = {}, pb = {}, bests = {};
+  for (const s of sets) { if (s.e === 'W' || hid(s.d)) continue; const o = by[s.d] ||= { g: s.g, x: new Map() }; if (s.pb) pb[s.d] = (pb[s.d] || 0) + 1; o.x.has(s.x) ? o.x.get(s.x).push(s) : o.x.set(s.x, [s]); }
+  for (const k in P.visits || {}) if (P.visits[k]) { const [g, d] = k.split('|'); if (!hid(d)) by[d] ||= { g, x: new Map() }; }
+  for (const d of Object.keys(by).sort().slice(-30)) days[d] = { g: by[d].g || '', pb: pb[d] || 0, x: [...by[d].x].slice(0, 30).map(([x, l]) => ({ n: EX[x]?.[0] || 'Exercise', s: l.slice(0, 25).map(s => +s.w.toFixed(3) + 'x' + s.r).join(',') })) };
+  for (const x of Object.keys(byEx).sort((a, b) => byEx[b].length - byEx[a].length).slice(0, 100)) { const l = byEx[x].filter(s => !hid(s.d)); if (!l.length) continue; const t = top(l); bests[x] = { n: EX[x]?.[0] || 'Exercise', w: +t.w.toFixed(3), r: t.r, d: t.d }; }
+  return { days, bests };
+};
+const sig = v => JSON.stringify(v, (k, o) => isObj(o) ? Object.fromEntries(Object.keys(o).sort().map(i => [i, o[i]])) : o);
+/* Sends an update a few seconds after you stop changing things, and only when what friends would see is different. */
+const shareNow = () => {
+  clearTimeout(F.t); F.t = 0; if (!user || !F.me || F.wait || demo || mode !== 'db' || !ready) return;
+  const s = shareable(), k = sig(s); if (k === F.sent) return;
+  const first = !F.sent; F.sent = k; if (first && k === sig({ days: F.me.days, bests: F.me.bests })) return;
+  cloud.friends.publish(user.uid, { name: F.me.name, at: Date.now(), ...s }).catch(() => { F.sent = ''; });
+};
+const shareSoon = () => { if (!F.me) return; clearTimeout(F.t); F.t = setTimeout(shareNow, 8000); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && F.t) shareNow(); });
+const meet = u => {
+  F.off?.(); for (const k in F.offs) F.offs[k](); clearTimeout(F.t); Object.assign(F, { on: false, me: null, links: [], seen: {}, offs: {}, err: '', sent: '', off: null, t: 0, wait: false });
+  $('navf').hidden = !cloud?.on; if (!u || !cloud?.friends) { badge(); return; }
+  const again = () => { badge(); if (view === 'friends' || view === 'friend') refresh(); };
+  F.off = cloud.friends.watch(u.uid, (me, cached) => { if (!me && cached) return; F.me = me; F.on = true; F.err = ''; if (me && !F.sent) shareSoon(); again(); }, l => {
+    F.links = l.filter(i => Array.isArray(i.users) && i.users.includes(u.uid));
+    const now = new Set(pals().map(other));
+    for (const id of now) F.offs[id] ||= cloud.friends.see(id, d => { F.seen[id] = checked(d); again(); }, () => { delete F.offs[id]; });
+    for (const id in F.offs) if (!now.has(id)) { F.offs[id](); delete F.offs[id]; delete F.seen[id]; }
+    again();
+  }, e => { F.err = e?.code || 'error'; again(); });
+};
+const badge = () => { const n = F.me ? asks().length : 0, b = $('navn'); b.hidden = !n; b.textContent = n; $('navf').setAttribute('aria-label', n ? `Friends, ${plural(n, 'request')}` : 'Friends'); };
+const week = () => { const t = new Date(), k = (t.getDay() + 6) % 7; return [...Array(7)].map((_, i) => dayOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - k + i))); };
+const when = d => { const n = Math.round((parseDay(dayOf()) - parseDay(d)) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 7 ? n + ' days ago' : niceDay(d); };
+const gist = o => { const d = Object.keys(o.days).sort().pop(); if (!d) return 'Nothing logged yet'; const v = o.days[d], x = v.x.map(i => i.n); return `${when(d)}${byId[v.g] ? ' at ' + byId[v.g].name : ''}: ${x.length ? x.slice(0, 2).join(', ') + (x.length > 2 ? ` and ${x.length - 2} more` : '') : 'checked in'}`; };
+const dots = o => { const w = week(), t = dayOf(), n = w.filter(d => o.days[d]).length; return `<span class="dots" role="img" aria-label="Trained ${plural(n, 'day')} this week">${w.map((d, i) => `<i class="${o.days[d] ? 'on' : ''}${d === t ? ' now' : ''}">${'MTWTFSS'[i]}</i>`).join('')}</span>`; };
+const inviteUrl = () => location.origin + location.pathname + '#add-' + F.me.name;
+const CAN = '<ul class="can"><li><b>Friends you accept can see:</b> your recent workouts, where you trained, check-ins and personal bests.</li><li><b>Nobody can see:</b> your bodyweight, notes, goals or email.</li><li>You can hide any workout, or remove a friend, at any time.</li></ul>';
+const friends = () => {
+  const v = $('v-friends'), f = document.activeElement, typing = v.contains(f) && f.matches('input') && user && F.me && $('fr-live'); if (v.contains(f) && f.matches('input') && !typing && user && !F.me && F.on) return;
+  const add = v.querySelector('#f-add')?.value, pick = v.querySelector(F.me ? '#chname #f-name' : '#f-name')?.value, inv = LS.get('aft-invite'), invited = NAME.test(inv) ? inv : '';
+  const hi = invited ? `<p class="lead"><b>@${esc(invited)}</b> invited you to train together.</p>` : '';
+  if (!user) { v.innerHTML = `<div class="band"><h1>Train with friends</h1><div class="empty" style="margin-top:24px">${hi}<p>See when your friends train, compare your bests and keep each other going. You need an account so they can find you.</p><button class="go" data-act="safe">Sign in or create an account</button></div></div>`; return; }
+  if (F.err) { v.innerHTML = `<div class="band"><h1>Friends</h1><p style="margin-top:16px">${F.err === 'permission-denied' ? 'Friends isn’t switched on yet. Your lifts are fine; check back soon.' : 'Friends can’t be reached right now. Your lifts are fine.'}</p></div>`; return; }
+  if (!F.on) { v.innerHTML = '<div class="band"><h1>Friends</h1><p class="quiet" style="margin-top:16px">Loading…</p></div>'; return; }
+  const form = (t, b) => `<form id="nameform" class="form pick"><label>${t}<span class="at"><input id="f-name" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="f-err"></span></label><p class="quiet">3 to 20 letters, numbers or underscores, starting with a letter. Anyone who knows it can send you a request.</p><p id="f-err" class="bad" role="alert"></p><div class="btns" style="margin-top:0"><button class="go">${b}</button></div></form>`;
+  if (!F.me) { v.innerHTML = `<div class="band"><h1>Pick a username</h1>${hi ? `<div style="margin-top:14px">${hi}</div>` : ''}<p style="margin:12px 0 22px">Friends use it to find you.</p>${form('Username', 'Start adding friends')}${CAN}</div>`; if (pick) $('f-name').value = pick; return; }
+  const rq = asks(), fr = pals(), out = F.links.filter(l => !l.ok && l.from === user.uid), me = { ...shareable(), name: F.me.name, me: true }, w = week(), cnt = o => w.filter(d => o.days[d]).length;
+  const rows = [me, ...fr.map(l => ({ days: {}, bests: {}, ...F.seen[other(l)], name: nameOf(l), id: other(l), gone: F.seen[other(l)] === null }))].sort((a, b) => cnt(b) - cnt(a) || (Object.keys(b.days).sort().pop() || '').localeCompare(Object.keys(a.days).sort().pop() || '') || a.name.localeCompare(b.name));
+  const live = `<h1>Friends</h1><p style="margin-top:10px">You’re <b>@${esc(F.me.name)}</b>. <button class="inl" data-act="invite">Invite a friend</button></p>
+    ${rq.length ? `<h2 class="sub">Wants to be friends</h2><ul class="rlist">${rq.map(l => `<li><b>@${esc(nameOf(l))}</b><span class="yn"><button class="go" data-act="accept" data-id="${esc(l.id)}">Accept</button><button class="ghost" data-act="decline" data-id="${esc(l.id)}">Decline</button></span></li>`).join('')}</ul>` : ''}
+    <h2 class="sub">This week</h2><ul class="pals">${rows.map(o => `<li><div><h3>${o.me ? 'You' : `<a href="#friend-${esc(o.id)}">@${esc(o.name)}</a>`}</h3><p class="quiet">${o.gone ? 'Not sharing at the moment' : esc(gist(o))}</p></div>${dots(o)}</li>`).join('')}</ul>${fr.length ? '' : '<p class="quiet">Add a friend below and their week shows up here next to yours.</p>'}`, sent = out.length ? `<h3 style="margin-top:24px">Waiting for an answer</h3><ul class="rlist">${out.map(l => `<li><span>@${esc(nameOf(l))}</span>${l.no ? '' : `<button data-act="unask" data-id="${esc(l.id)}">Cancel</button>`}</li>`).join('')}</ul>` : '';
+  /* Mid-typing, only the parts that change by themselves are redrawn. */
+  if (typing) { $('fr-live').innerHTML = live; $('fr-sent').innerHTML = sent; return; }
+  const open = [...v.querySelectorAll('details')].map(d => d.open);
+  v.innerHTML = `<div class="band" id="fr-live">${live}</div>
+    <div class="band pale two"><div><h2>Add a friend</h2><form id="addform" class="form"><label>Their username<span class="at"><input id="f-add" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false"></span></label><p id="f-err" class="bad" role="alert"></p><div class="btns" style="margin-top:0"><button class="go">Send request</button></div></form>
+      <div id="fr-sent">${sent}</div></div>
+      <div><h2>What friends see</h2>${CAN}<details id="chname"><summary>Change your username</summary>${form('New username', 'Change username')}</details><details><summary>Stop using Friends</summary><p class="quiet">This removes your username, your friends and everything they could see. Your lifts stay.</p><button class="ghost" data-act="leave">Stop using Friends</button></details></div></div>`;
+  v.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
+  $('f-add').value = add || invited; if (pick && clean(pick) === F.me.name) $('chname').open = false; else if (pick) { $('chname').open = true; v.querySelector('#chname #f-name').value = pick; }
+};
+const openPal = new Set();
+const friendPage = () => {
+  const v = $('v-friend'), l = pals().find(i => other(i) === palId), o = l && F.seen[palId], back = '<a class="back" href="#friends">All friends</a>';
+  if (!l || !o) { v.innerHTML = `<div class="band"><p>${back}</p><h1 style="margin-top:10px">${l ? '@' + esc(nameOf(l)) : 'Friend'}</h1><p style="margin-top:14px">${!F.on && user ? 'Loading…' : l && o === undefined ? 'Loading…' : l ? 'They aren’t sharing at the moment.' : 'You aren’t friends with this person.'}</p>${l ? `<div class="btns"><button class="ghost" data-act="unfriend" data-id="${esc(l.id)}">Remove friend</button></div>` : ''}</div>`; return; }
+  const ds = Object.keys(o.days).sort().reverse(), w = week(), mon = dayOf().slice(0, 7), wk = ds.filter(d => w.includes(d)), num = x => x.reduce((n, i) => n + i.s.length, 0);
+  const both = Object.keys(o.bests).map(k => ({ k, t: o.bests[k], m: BASE[k] && byEx[k] ? top(byEx[k]) : null })).sort((a, b) => !!b.m - !!a.m), edge = (a, b) => a && b && rank(a, b) > 0;
+  v.innerHTML = `<div class="band"><p>${back}</p><h1 style="margin:10px 0 8px">@${esc(o.name)}</h1><p class="quiet">${esc(gist(o))}</p><div style="margin:16px 0 24px">${dots(o)}</div>
+    <dl class="stats"><div><dt>Days this week</dt><dd>${wk.length}</dd></div><div><dt>Sets this week</dt><dd>${wk.reduce((n, d) => n + num(o.days[d].x), 0)}</dd></div><div><dt>Days this month</dt><dd>${ds.filter(d => d.slice(0, 7) === mon).length}</dd></div></dl></div>
+  <div class="band two" style="padding-top:0"><div><h2>Workouts</h2>${ds.length ? ds.slice(0, 30).map(d => { const x = o.days[d], n = num(x.x), t = `<b>${parseDay(d).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}</b>${x.pb ? ` <span class="pb">${plural(x.pb, 'PB')}</span>` : ''}<small>${esc([byId[x.g]?.name, n ? plural(n, 'set') : 'checked in'].filter(Boolean).join(', '))}</small>`;
+      return n ? `<details class="day" data-pal="${d}" ${openPal.has(palId + d) ? 'open' : ''}><summary>${t}</summary>${x.x.map(i => `<div class="palx"><b>${esc(i.n)}</b><span>${i.s.map(s => esc(lift(s))).join(', ')}</span></div>`).join('')}</details>` : `<div class="day plain">${t}</div>`; }).join('') : '<p>Nothing logged yet.</p>'}</div>
+    <div><h2>Bests, side by side</h2>${both.length ? `<table><thead><tr><th>Exercise</th><th>@${esc(o.name)}</th><th>You</th></tr></thead><tbody>${both.map(({ t, m }) => `<tr><td>${esc(t.n)}</td><td>${edge(t, m) ? `<span class="pb">${lift(t)}</span>` : `<b>${lift(t)}</b>`}</td><td>${m ? edge(m, t) ? `<span class="pb">${lift(m)}</span>` : `<b>${lift(m)}</b>` : '<span class="quiet">Not yet</span>'}</td></tr>`).join('')}</tbody></table><p class="quiet" style="margin-top:12px">The stronger set is highlighted, going by estimated one-rep max.</p>` : '<p>No bests yet.</p>'}
+      <div class="btns"><button class="ghost" data-act="unfriend" data-id="${esc(l.id)}">Remove friend</button></div></div></div>`;
+};
+const clean = s => s.trim().toLowerCase().replace(/^@+/, '');
+const WHY = e => e?.code === 'unavailable' || navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'That didn’t work. Try again.';
+const claimName = async f => {
+  const n = clean(f.querySelector('#f-name').value), er = f.querySelector('#f-err'), old = F.me?.name, b = f.querySelector('.go'); er.textContent = '';
+  if (!NAME.test(n)) { er.textContent = 'Use 3 to 20 letters, numbers or underscores, starting with a letter.'; return; }
+  if (n === old) { er.textContent = 'That’s already your username.'; return; }
+  if (navigator.onLine === false) { er.textContent = WHY(); return; } if (!ready) { er.textContent = 'Wait until your saved lifts have loaded.'; return; }
+  b.disabled = true; F.wait = true;
+  try {
+    if (await cloud.friends.find(n)) { er.textContent = `@${n} is taken. Try another.`; return; }
+    const s = shareable(); await cloud.friends.claim(user.uid, n, old, { at: Date.now(), ...s }); F.sent = sig(s); f.querySelector('#f-name').value = ''; document.activeElement?.blur(); toast(`You’re @${n}`); scrollTo(0, 0);
+  } catch (e) { er.textContent = e?.code === 'permission-denied' ? `@${n} can’t be used. Try another.` : WHY(e); }
+  finally { b.disabled = false; F.wait = false; if (!er.textContent) friends(); }
+};
+const addFriend = async f => {
+  const i = $('f-add'), n = clean(i.value), er = f.querySelector('#f-err'), b = f.querySelector('.go'); er.textContent = '';
+  if (!NAME.test(n)) { er.textContent = 'Type their username, for example alex_lifts.'; return; } if (n === F.me.name) { er.textContent = 'That’s you.'; return; }
+  if (navigator.onLine === false) { er.textContent = WHY(); return; }
+  b.disabled = true;
+  try {
+    const id = await cloud.friends.find(n); if (!id) { er.textContent = `No one is called @${n}. Check the spelling with them.`; return; }
+    const l = F.links.find(i => i.users.includes(id)); let t = `Request sent to @${n}`;
+    if (l?.ok) { er.textContent = `You’re already friends with @${n}.`; return; } if (l && l.from === user.uid) { er.textContent = `You’ve already asked @${n}.`; return; }
+    if (l) { await cloud.friends.answer(l.id, true); t = `You and @${n} are now friends`; } else await cloud.friends.ask(user.uid, F.me.name, id, n);
+    LS.set('aft-invite', ''); i.value = ''; document.activeElement?.blur(); toast(t);
+  } catch (e) { er.textContent = WHY(e); } finally { b.disabled = false; if (!er.textContent) friends(); }
+};
+document.addEventListener('submit', e => { if (e.target.id === 'nameform') { e.preventDefault(); claimName(e.target); } else if (e.target.id === 'addform') { e.preventDefault(); addFriend(e.target); } });
+document.addEventListener('toggle', e => { const d = e.target.dataset?.pal; if (d) openPal[e.target.open ? 'add' : 'delete'](palId + d); }, true);
+/* A second tap confirms what can't be undone. */
+const twice = (k, t, f) => { if (twice.k !== k) { twice.k = k; setTimeout(() => { twice.k = ''; }, 6000); toast(t); return; } twice.k = ''; f(); };
+const did = (p, t) => p.then(() => t && toast(t), e => toast(WHY(e)));
+
 /* ---------- routing and events ---------- */
 let view = '';
-const refresh = () => { derive(); if (view === 'outlets') outlets(); else if (view === 'gym') gymPage(); else if (view === 'log') logPage(); else if (view === 'progress') progress(); else if (view === 'compare') compare(); };
+const refresh = () => { derive(); if (view === 'outlets') outlets(); else if (view === 'gym') gymPage(); else if (view === 'log') logPage(); else if (view === 'progress') progress(); else if (view === 'compare') compare(); else if (view === 'friends') friends(); else if (view === 'friend') friendPage(); };
 const route = () => {
-  const h = location.hash.slice(1); gymId = h.startsWith('outlet-') ? h.slice(7) : null;
-  const n = gymId ? 'gym' : ['log', 'progress', 'compare'].includes(h) ? h : 'outlets';
+  const h = location.hash.slice(1); gymId = h.startsWith('outlet-') ? h.slice(7) : null; palId = h.startsWith('friend-') ? h.slice(7) : null; if (h.startsWith('add-')) { LS.set('aft-invite', h.slice(4).toLowerCase().slice(0, 20)); if (cloud?.on) { history.replaceState(null, '', '#friends'); return route(); } }
+  const n = gymId ? 'gym' : palId && cloud?.on ? 'friend' : ['log', 'progress', 'compare', ...(cloud?.on ? ['friends'] : [])].includes(h) ? h : 'outlets';
   if (document.activeElement?.closest?.('main')) document.activeElement.blur();
-  view = n; for (const k of ['outlets', 'gym', 'log', 'progress', 'compare']) $('v-' + k).hidden = k !== n;
-  document.querySelectorAll('.top nav a').forEach(a => a.getAttribute('href') === '#' + (['gym', 'compare'].includes(n) ? 'outlets' : n) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  view = n; for (const k of ['outlets', 'gym', 'log', 'progress', 'compare', 'friends', 'friend']) $('v-' + k).hidden = k !== n;
+  document.querySelectorAll('.top nav a').forEach(a => a.getAttribute('href') === '#' + (['gym', 'compare'].includes(n) ? 'outlets' : n === 'friend' ? 'friends' : n) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   showStatus(); refresh(); scrollTo(0, 0);
 };
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -681,7 +808,12 @@ const acts = {
   },
   restore: () => { const t = $('b-in').value; if (!t.trim()) { toast('Paste your backup first.'); return; } $('b-in').value = ''; restore(t); },
   signup: () => auth('up'), google: () => auth('google'), forgot: () => auth('forgot'),
-  signout: () => { if (pend.length && !acts.signout.sure) { acts.signout.sure = true; toast(`${plural(pend.length, 'change')} not sent yet and would be lost. Tap Sign out again to leave anyway.`); return; } acts.signout.sure = false; cloud.signOut(); toast('Signed out'); },
+  accept: id => did(cloud.friends.answer(id, true), 'You’re now friends'), decline: id => did(cloud.friends.answer(id, false), 'Request declined'), unask: id => did(cloud.friends.drop(id), 'Request cancelled'),
+  unfriend: id => twice(id, 'Tap again to remove them. Neither of you will see the other’s workouts.', () => { go('friends'); did(cloud.friends.drop(id), 'Friend removed'); }),
+  leave: () => twice('leave', 'Tap again to remove your username and friends.', () => { clearTimeout(F.t); F.sent = ''; did(cloud.friends.leave(user.uid), 'You’ve stopped using Friends'); }),
+  invite: async () => { const t = `Train with me on Rack Atlas. I’m @${F.me.name}: ${inviteUrl()}`; if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text: t }); } catch {} return; } try { await navigator.clipboard.writeText(t); toast('Invite copied. Paste it to your friend.'); } catch { toast(inviteUrl()); } },
+  hideday: d => { const on = !P.hide?.[d]; put('profile', { hide: { [d]: on } }); shareSoon(); toast(on ? 'Hidden from friends' : 'Friends can see it'); },
+  signout: () => { if (pend.length && !acts.signout.sure) { acts.signout.sure = true; toast(`${plural(pend.length, 'change')} not sent yet and would be lost. Tap Sign out again to leave anyway.`); return; } acts.signout.sure = false; if (F.t) shareNow(); cloud.signOut(); toast('Signed out'); },
   erase: async () => { if (!acts.erase.sure) { acts.erase.sure = true; setTimeout(() => { acts.erase.sure = false; }, 6000); toast('Tap again to delete everything for good.'); return; } acts.erase.sure = false; try { await cloud.erase(); toast('Your account and lifts are deleted.'); } catch (e) { toast(e?.code === 'auth/requires-recent-login' ? 'Sign out, sign in again, then delete.' : 'That didn’t work. Nothing else changed; try again.'); } },
   retry: () => { if (!pend.length) { location.reload(); return; } stuck = false; showStatus(); flush(); },
   csv: async () => { const q = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }; const t = 'date,outlet,exercise,weight_kg,reps,effort,note,superset\n' + sets.map(s => [s.d, byId[s.g]?.name || s.g, EX[s.x]?.[0] || s.x, s.w, s.r, s.e === 'W' ? 'warm-up' : s.e, s.n, s.p].map(q).join(',')).join('\n'); try { await navigator.clipboard.writeText(t); toast(sets.length + (sets.length === 1 ? ' set' : ' sets') + ' copied. Paste into a spreadsheet.'); } catch { toast('Your browser blocked copying.'); } }
