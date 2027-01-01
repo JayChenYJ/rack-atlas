@@ -1,5 +1,5 @@
 /* Network first, so a reload always gets the newest version; the saved copy is only for no or very slow signal. */
-const CACHE = 'rack-atlas-253b6d48568c', CORE = ["./","app.css?v=253b6d48568c","config.js?v=253b6d48568c","cloud.js?v=253b6d48568c","app.js?v=253b6d48568c","site.js?v=253b6d48568c","outlets.json","map.json","postal.json","manifest.webmanifest"];
+const CACHE = 'rack-atlas-be60b681745b', CORE = ["./","app.css?v=be60b681745b","config.js?v=be60b681745b","cloud.js?v=be60b681745b","app.js?v=be60b681745b","site.js?v=be60b681745b","outlets.json","map.json","postal.json","manifest.webmanifest"];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('rack-atlas-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', e => {

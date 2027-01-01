@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-version="253b6d48568c"><head><meta charset="utf-8">
+<html lang="en" data-version="be60b681745b"><head><meta charset="utf-8">
 <title>Rack Atlas</title>
 <meta name="description" content="Find the nearest Anytime Fitness in Singapore and track your lifts. Unofficial.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#ffd60a"><meta name="apple-mobile-web-app-title" content="Rack Atlas">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
-<link rel="stylesheet" href="app.css?v=253b6d48568c">
+<link rel="stylesheet" href="app.css?v=be60b681745b">
 <script>try{var t=JSON.parse(localStorage.getItem("aft-theme"));if(t==="dark"||t==="light")document.documentElement.dataset.mode=t}catch(e){}</script>
 </head><body>
 <header class="top"><a class="logo" href="#outlets">Rack Atlas</a>
@@ -17,7 +17,9 @@
 <section id="v-outlets">
   <div class="mapband"><div class="maptitle"><h1 id="count">Every gym in Singapore</h1><p id="mapsub">Loading the outlets…</p></div>
     <div class="filters"><label class="grow">Search<input id="q" type="search" placeholder="Name, street, postal code or machine" autocomplete="off"></label>
-      <label class="grow2">Near an MRT or LRT station<input id="near" list="stations" placeholder="Bishan" autocomplete="off"><datalist id="stations"></datalist></label></div>
+      <label class="grow2">Near an MRT or LRT station<input id="near" list="stations" placeholder="Bishan" autocomplete="off"><datalist id="stations"></datalist></label>
+      <button id="locate" type="button" data-act="locate" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Use my location</span></button></div>
+    <p id="locmsg" role="status" hidden></p>
     <div id="chips" class="chips" role="group" aria-label="Must have"></div></div>
   <div class="split"><div class="mapwrap"><svg id="map" role="img" aria-label="Map of outlets in Singapore. The same outlets are in the list."></svg>
       <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div><div id="peek" hidden></div></div>
@@ -79,8 +81,8 @@
 </main>
 <footer><div class="inner"><p id="source"></p><p>Unofficial personal tracker. Not affiliated with Anytime Fitness.</p></div></footer>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="config.js?v=253b6d48568c"></script>
-<script src="cloud.js?v=253b6d48568c"></script>
-<script src="app.js?v=253b6d48568c"></script>
-<script src="site.js?v=253b6d48568c"></script>
+<script src="config.js?v=be60b681745b"></script>
+<script src="cloud.js?v=be60b681745b"></script>
+<script src="app.js?v=be60b681745b"></script>
+<script src="site.js?v=be60b681745b"></script>
 </body></html>
