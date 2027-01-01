@@ -180,7 +180,7 @@ const SAVE = () => {
   else if (!ready) { h = 'Looking for your saved lifts'; t = 'Anything you log now is kept on this device until they load.'; }
   const auth = !cloud?.on ? '' : user ? `<div class="btns"><button class="ghost" data-act="signout">Sign out</button></div><details><summary>Delete my account</summary><p class="quiet">This removes your sign-in, every lift saved to it, your username and your friends. It can’t be undone, so download a backup first.</p><button class="ghost" data-act="erase">Delete account and lifts</button></details>`
     : authForm();
-  return `<section class="save" id="safe"><h2>${h}</h2><p>${t}</p>${auth}${ADDHOME()}${tools}${IMPORT()}${cloud?.push ? '<p style="margin-top:18px"><a href="#feedback">Send feedback about this app</a></p>' : ''}</section>`;
+  return `<section class="save" id="safe"><h2>${h}</h2><p>${t}</p>${auth}${ADDHOME()}${tools}${IMPORT()}</section>`;
 };
 
 /* ---------- derived ---------- */
