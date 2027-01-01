@@ -23,14 +23,19 @@ if (!cfg?.firebase) {
       return () => { a(); b(); };
     },
     see: (uid, next, fail) => onSnapshot(share(uid), d => next(d.exists() ? d.data() : null), fail),
-    find: async n => { const d = await getDoc(nameDoc(n)); return d.exists() ? d.data().uid : null; },
+    find: async n => { const d = await getDoc(nameDoc(n)); return d.exists() ? d.data() : null; },
+    hide: (n, hidden) => updateDoc(nameDoc(n), { hidden }),
+    /* The code in this person's invite link. A fresh one stops every link sent before. */
+    code: async (uid, fresh) => { const r = doc(db, 'invites', uid); if (!fresh) { const d = await getDoc(r); if (d.exists()) return d.data().code; } const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', code = [...crypto.getRandomValues(new Uint8Array(20))].map(b => A[b % A.length]).join(''); await setDoc(r, { code }); return code; },
+    join: (uid, n, to, toName, code, known) => known ? updateDoc(link(pair(uid, to)), { ok: true, no: false, code }) : setDoc(link(pair(uid, to)), { users: [uid, to].sort(), names: { [uid]: n, [to]: toName }, from: uid, ok: true, no: false, at: Date.now(), code }),
     /* The name and the page it belongs to change together, so nobody can hold two or take one that's in use. */
-    claim: (uid, n, old, data) => { const b = writeBatch(db); b.set(nameDoc(n), { uid }); b.set(share(uid), { ...data, name: n }); if (old) b.delete(nameDoc(old)); return b.commit(); },
+    claim: (uid, n, old, data, hidden) => { const b = writeBatch(db); b.set(nameDoc(n), hidden ? { uid, hidden } : { uid }); b.set(share(uid), { ...data, name: n }); if (old) b.delete(nameDoc(old)); return b.commit(); },
     publish: (uid, data) => setDoc(share(uid), data),
     ask: (uid, n, to, toName) => setDoc(link(pair(uid, to)), { users: [uid, to].sort(), names: { [uid]: n, [to]: toName }, from: uid, ok: false, no: false, at: Date.now() }),
     answer: (id, ok) => updateDoc(link(id), { ok, no: !ok }),
     drop: id => deleteDoc(link(id)),
     leave: async uid => {
+      await deleteDoc(doc(db, 'invites', uid)).catch(() => {});
       const s = await getDoc(share(uid)); if (s.exists()) { const b = writeBatch(db); b.delete(nameDoc(s.data().name)); b.delete(share(uid)); await b.commit(); }
       for (const d of (await getDocs(mine(uid))).docs) await deleteDoc(d.ref);
     }
