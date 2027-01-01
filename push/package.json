@@ -1,0 +1,1 @@
+{"name":"rack-atlas-push","private":true,"scripts":{"deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4.100.0"}}

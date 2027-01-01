@@ -3,6 +3,7 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, deleteUser, GoogleAuthProvider, signInWithPopup, connectAuthEmulator } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, collection, doc, setDoc, onSnapshot, getDoc, getDocs, deleteDoc, updateDoc, query, where, writeBatch } from 'firebase/firestore';
+import { getFirestore as getLite, connectFirestoreEmulator as liteEmulator, doc as liteDoc, getDoc as liteGet } from 'firebase/firestore/lite';
 
 const cfg = window.RACK_CONFIG;
 if (!cfg?.firebase) {
@@ -11,18 +12,27 @@ if (!cfg?.firebase) {
   const app = initializeApp(cfg.firebase);
   const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: browserPopupRedirectResolver });
   const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
-  if (cfg.emulator) { connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', cfg.emulator.firestore); }
+  if (cfg.emulator) { connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', cfg.emulator.firestore); liteEmulator(getLite(app), '127.0.0.1', cfg.emulator.firestore); }
   const log = uid => collection(db, 'users', uid, 'log');
   const share = u => doc(db, 'share', u), nameDoc = n => doc(db, 'names', n), link = id => doc(db, 'links', id), pair = (a, b) => a < b ? a + '_' + b : b + '_' + a;
+  /* A listener can say a page doesn't exist when it does: the saved copy may be out of date, and then no correction follows.
+     So "doesn't exist" is always checked straight with the server, past the saved copy, and retried while offline. */
+  const direct = async uid => { const d = await liteGet(liteDoc(getLite(app), 'share', uid)); return d.exists() ? d.data() : null; };
+  const page = (uid, next, fail) => {
+    let n = 0, live = true;
+    const check = async (i, wait) => { try { const v = await direct(uid); if (live && i === n) next(v, false); } catch (e) { if (!live || i !== n) return; if (e?.code === 'permission-denied') fail(e); else setTimeout(() => { if (live && i === n) check(i, Math.min(wait * 2, 60e3)); }, wait); } };
+    const off = onSnapshot(share(uid), d => { n++; if (d.exists()) next(d.data(), d.metadata.fromCache); else check(n, 2000); }, fail);
+    return () => { live = false; off(); };
+  };
   const mine = uid => query(collection(db, 'links'), where('users', 'array-contains', uid));
   /* Friends. share/<uid> is what a person shows accepted friends; firestore.rules decides who can read what. */
   const friends = {
     watch: (uid, onMe, onLinks, fail) => {
-      const a = onSnapshot(share(uid), d => onMe(d.exists() ? d.data() : null, d.metadata.fromCache), fail);
+      const a = page(uid, onMe, fail);
       const b = onSnapshot(mine(uid), { includeMetadataChanges: true }, s => onLinks(s.docs.map(d => ({ ...d.data(), id: d.id, wait: d.metadata.hasPendingWrites })), s.metadata.fromCache), fail);
       return () => { a(); b(); };
     },
-    see: (uid, next, fail) => onSnapshot(share(uid), d => next(d.exists() ? d.data() : null), fail),
+    see: page,
     find: async n => { const d = await getDoc(nameDoc(n)); return d.exists() ? d.data() : null; },
     hide: (n, hidden) => updateDoc(nameDoc(n), { hidden }),
     /* The code in this person's invite link. A fresh one stops every link sent before. */
@@ -37,7 +47,7 @@ if (!cfg?.firebase) {
     /* `known` is what the app already has on screen. A read can briefly come back empty, and nothing may be left behind. */
     leave: async (uid, known = {}) => {
       await deleteDoc(doc(db, 'invites', uid)).catch(() => {});
-      const s = await getDoc(share(uid)), n = s.data()?.name || known.name; if (n) { const b = writeBatch(db); b.delete(nameDoc(n)); b.delete(share(uid)); await b.commit(); }
+      const n = (await direct(uid))?.name || known.name; if (n) { const b = writeBatch(db); b.delete(nameDoc(n)); b.delete(share(uid)); await b.commit(); }
       for (const i of new Set([...(await getDocs(mine(uid))).docs.map(d => d.id), ...known.links || []])) await deleteDoc(link(i)).catch(e => { if (e?.code !== 'permission-denied') throw e; });
     }
   };
@@ -50,6 +60,9 @@ if (!cfg?.firebase) {
     forgot: m => sendPasswordResetEmail(auth, m),
     signOut: () => signOut(auth),
     /* Deleting the lifts first would lose them if the sign-in turned out to be too old to delete, so check its age before. */
+    /* The notification sender (push/worker.js): its public key, and passing one message to a friend. */
+    push: cfg.push || '', pushKey: async () => { const r = await fetch(cfg.push + '/key'); if (!r.ok) throw { code: 'push' }; return r.text(); },
+    ring: async m => { const r = await fetch(cfg.push + '/send', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(m) }); return r.status; },
     erase: async known => {
       const u = auth.currentUser;
       if (Date.now() - new Date(u.metadata.lastSignInTime) > 4 * 60e3) throw { code: 'auth/requires-recent-login' };

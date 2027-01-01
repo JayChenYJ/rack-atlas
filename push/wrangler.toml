@@ -1,0 +1,16 @@
+# Sends Rack Atlas phone notifications. Cloudflare deploys this folder by itself after each push to main.
+name = "rack-atlas-push"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+ORIGIN = "https://jaychenyj.github.io"
+PROJECT = "rack-atlas"
+
+[[durable_objects.bindings]]
+name = "POST"
+class_name = "Post"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Post"]

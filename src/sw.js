@@ -13,3 +13,12 @@ self.addEventListener('fetch', e => {
     return Promise.race([net.then(r => r.ok ? r : had).catch(() => had), new Promise(r => setTimeout(() => r(had), 4000))]);
   })());
 });
+/* Notifications from friends. The message only says what happened and who did it; the words are here. */
+const SAY = { cheer: n => [`@${n} cheered your workout`], nudge: n => [`@${n} nudged you`, 'Time for a workout.'], with: n => [`@${n} says you trained together`, 'Tap to confirm.'], checkin: (n, g) => [`@${n} just checked in`, g ? `At ${g}.` : ''], test: () => ['Notifications are on', 'You’ll hear from your friends here.'] };
+self.addEventListener('push', e => e.waitUntil((async () => {
+  let m = {}; try { m = e.data.json(); } catch {}
+  let g = ''; if (m.g) try { const r = await caches.match('outlets.json'), d = await r.json(); g = (Array.isArray(d) ? d : d.outlets || d.gyms).find(o => o.id === m.g)?.name || ''; } catch {}
+  const [title, body] = Object.hasOwn(SAY, m.k) && /^[a-z0-9_]{3,20}$/.test(m.n) ? SAY[m.k](m.n, g) : ['Rack Atlas', 'Something new from your friends.'];
+  await self.registration.showNotification(title, { body: body || '', icon: 'icon-192.png', tag: m.k + '-' + m.n });
+})()));
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil((async () => { const w = (await self.clients.matchAll({ type: 'window' }))[0]; if (w) { w.postMessage('friends'); return w.focus(); } return self.clients.openWindow('./#friends'); })()); });
