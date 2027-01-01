@@ -39,6 +39,22 @@ service cloud.firestore {
       allow create, update: if signedIn() && me() == uid && request.resource.data.keys().hasOnly(['code']) && request.resource.data.code.matches('^[A-Za-z0-9]{16,40}$');
     }
 
+    // A session planned with chosen people. Only the planner and the people they picked can see it.
+    // Someone picked can add or remove themselves from "in", and change nothing else.
+    match /plans/{id} {
+      allow read: if signedIn() && (resource.data.by == me() || me() in resource.data.to);
+      allow create: if signedIn() && id.matches('^[a-z0-9]{6,30}$') && request.resource.data.keys().hasOnly(['by', 'to', 'in', 'g', 'at', 'w'])
+        && request.resource.data.by == me() && request.resource.data.to is list && request.resource.data.to.size() > 0 && request.resource.data.to.size() <= 20
+        && !(me() in request.resource.data.to) && request.resource.data.in == []
+        && request.resource.data.g is string && request.resource.data.g.size() <= 40 && request.resource.data.at is int
+        && request.resource.data.w is string && request.resource.data.w.size() <= 40;
+      allow update: if signedIn() && me() in resource.data.to && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['in'])
+        && request.resource.data.in is list && request.resource.data.in.size() <= 20
+        && request.resource.data.in.toSet().difference(resource.data.in.toSet()).hasOnly([me()])
+        && resource.data.in.toSet().difference(request.resource.data.in.toSet()).hasOnly([me()]);
+      allow delete: if signedIn() && resource.data.by == me();
+    }
+
     // A friend request or friendship between two people, seen only by those two.
     // ok: accepted. no: declined, which also stops the sender asking again.
     match /links/{id} {

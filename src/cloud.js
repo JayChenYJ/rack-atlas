@@ -2,7 +2,7 @@
    Each person's lifts live at users/<uid>/log/<doc>, the same documents app.js keeps on claude.ai. */
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, deleteUser, GoogleAuthProvider, signInWithPopup, connectAuthEmulator } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, collection, doc, setDoc, onSnapshot, getDoc, getDocs, deleteDoc, updateDoc, query, where, writeBatch } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, collection, doc, setDoc, onSnapshot, getDoc, getDocs, deleteDoc, updateDoc, query, where, writeBatch, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { getFirestore as getLite, connectFirestoreEmulator as liteEmulator, doc as liteDoc, getDoc as liteGet } from 'firebase/firestore/lite';
 
 const cfg = window.RACK_CONFIG;
@@ -33,6 +33,13 @@ if (!cfg?.firebase) {
       return () => { a(); b(); };
     },
     see: page,
+    /* Sessions for chosen people only: the ones you planned and the ones you were picked for. */
+    plans: (uid, next, fail) => {
+      const got = [null, null], on = (q, i) => onSnapshot(q, s => { got[i] = s.docs.map(d => ({ ...d.data(), i: d.id })); if (got[0] && got[1]) next([...got[0], ...got[1]]); }, fail);
+      const a = on(query(collection(db, 'plans'), where('by', '==', uid)), 0), b = on(query(collection(db, 'plans'), where('to', 'array-contains', uid)), 1); return () => { a(); b(); };
+    },
+    invite: (i, d) => setDoc(doc(db, 'plans', i), { ...d, in: [] }), uninvite: i => deleteDoc(doc(db, 'plans', i)),
+    going: (i, uid, yes) => updateDoc(doc(db, 'plans', i), { in: yes ? arrayUnion(uid) : arrayRemove(uid) }),
     find: async n => { const d = await getDoc(nameDoc(n)); return d.exists() ? d.data() : null; },
     hide: (n, hidden) => updateDoc(nameDoc(n), { hidden }),
     /* The code in this person's invite link. A fresh one stops every link sent before. */
@@ -47,6 +54,7 @@ if (!cfg?.firebase) {
     /* `known` is what the app already has on screen. A read can briefly come back empty, and nothing may be left behind. */
     leave: async (uid, known = {}) => {
       await deleteDoc(doc(db, 'invites', uid)).catch(() => {});
+      for (const q of [where('by', '==', uid), where('to', 'array-contains', uid)]) for (const d of await getDocs(query(collection(db, 'plans'), q)).then(s => s.docs, () => [])) await (d.data().by === uid ? deleteDoc(d.ref) : updateDoc(d.ref, { in: arrayRemove(uid) })).catch(() => {});
       const n = (await direct(uid))?.name || known.name; if (n) { const b = writeBatch(db); b.delete(nameDoc(n)); b.delete(share(uid)); await b.commit(); }
       for (const i of new Set([...(await getDocs(mine(uid))).docs.map(d => d.id), ...known.links || []])) await deleteDoc(link(i)).catch(e => { if (e?.code !== 'permission-denied') throw e; });
     }
