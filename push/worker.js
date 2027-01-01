@@ -1,10 +1,10 @@
-/* Phone notifications between friends.
+/* Phone notifications between friends, and reminders people set for themselves.
    It holds no lifts and no Firebase key. Each request carries the sender's own sign-in, and this reads the friend's
    share page with it, so firestore.rules decides: if you aren't friends, the read is refused and nothing is sent.
    The signing key is made here on first use and never leaves Cloudflare. */
 import { DurableObject } from 'cloudflare:workers';
 
-const KINDS = ['cheer', 'nudge', 'with', 'checkin', 'test'], UID = /^[A-Za-z0-9]{6,128}$/, DAY = /^\d{4}-\d\d-\d\d$/;
+const KINDS = ['cheer', 'nudge', 'with', 'checkin', 'test', 'plan', 'in', 'off', 'request', 'joined', 'accepted'], GROUP = { in: 'plan', off: 'plan', request: 'friend', joined: 'friend', accepted: 'friend' }, PID = /^[a-z0-9]{6,30}$/, GYM = /^[a-z0-9-]{1,40}$/, UID = /^[A-Za-z0-9]{6,128}$/, DAY = /^\d{4}-\d\d-\d\d$/;
 /* The push services browsers use. Nothing is ever sent anywhere else, whatever a share page says. */
 const HOSTS = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
 const te = new TextEncoder(), b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -29,6 +29,9 @@ export class Post extends DurableObject {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS sent (k TEXT PRIMARY KEY, t INTEGER)');
+      /* Where to reach people who asked for notifications, and their own reminders. Both go when they turn notifications off. */
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS people (uid TEXT PRIMARY KEY, n TEXT, subs TEXT, mute TEXT, t INTEGER)');
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS later (uid TEXT, i TEXT, t INTEGER, body TEXT, PRIMARY KEY (uid, i))');
       let k = await ctx.storage.get('key');
       if (!k) { const p = await crypto.subtle.generateKey(SIG, true, ['sign', 'verify']); k = { priv: await crypto.subtle.exportKey('jwk', p.privateKey), pub: b64(await crypto.subtle.exportKey('raw', p.publicKey)) }; await ctx.storage.put('key', k); }
       this.pub = k.pub; this.priv = await crypto.subtle.importKey('jwk', k.priv, SIG, false, ['sign']);
@@ -40,32 +43,60 @@ export class Post extends DurableObject {
     const sql = this.ctx.storage.sql, now = Date.now(); sql.exec('DELETE FROM sent WHERE t < ?', now - 10 * 864e5);
     if (sql.exec('SELECT 1 FROM sent WHERE k = ?', k).toArray().length) return false; sql.exec('INSERT INTO sent VALUES (?, ?)', k, now); return true;
   }
-  async read(token, uid, field) {
-    const r = await fetch(`${this.env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${this.env.PROJECT}/databases/(default)/documents/share/${uid}?mask.fieldPaths=${field}`, { headers: { Authorization: 'Bearer ' + token } });
+  async read(token, path, ...fields) {
+    const r = await fetch(`${this.env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${this.env.PROJECT}/databases/(default)/documents/${path}?${fields.map(f => 'mask.fieldPaths=' + f).join('&')}`, { headers: { Authorization: 'Bearer ' + token } });
     return r.ok ? plain({ mapValue: await r.json() }) : null;
   }
-  async send(token, { to, k, d, g }) {
-    let me; try { me = JSON.parse(new TextDecoder().decode(un64(token.split('.')[1]))).sub; } catch {} if (!UID.test(me || '')) return 401;
+  who(token) { try { const u = JSON.parse(new TextDecoder().decode(un64(token.split('.')[1]))).sub; return UID.test(u) ? u : ''; } catch { return ''; } }
+  async send(token, { to, k, d, g, i, at }) {
+    const me = this.who(token), sql = this.ctx.storage.sql; if (!me) return 401;
     if (k === 'test' ? to !== me : to === me) return 400;
     /* Firestore checks the sign-in is real before answering, so after this the sender is who the token says. */
-    const from = await this.read(token, me, 'name'); if (!from?.name) return 401;
-    const extra = (await this.read(token, to, 'days.extra'))?.days?.extra; if (!extra) return 403;
-    if (!Array.isArray(extra.push) || (Array.isArray(extra.mute) && extra.mute.includes(k))) return 204;
-    if (!this.once([me, to, k, k === 'test' ? Math.floor(Date.now() / 2e4) : d].join('|'))) return 204;
-    const body = JSON.stringify({ k, n: from.name, ...(k === 'checkin' && /^[a-z0-9-]{1,40}$/.test(g || '') ? { g } : {}) });
-    const got = await Promise.all(extra.push.slice(0, 4).map(s => this.post(s, body, k).catch(() => false)));
-    return got.some(Boolean) ? 200 : 204;
+    const from = await this.read(token, 'share/' + me, 'name'); if (!from?.name) return 401;
+    let subs, mute;
+    if (k === 'request') {
+      /* Not friends yet, so their page can't be read. The request itself must be there and unanswered. */
+      const l = await this.read(token, 'links/' + [me, to].sort().join('_'), 'from', 'ok', 'no'); if (l?.from !== me || l.ok !== false || l.no !== false) return 403;
+      const p = sql.exec('SELECT subs, mute FROM people WHERE uid = ?', to).toArray()[0]; if (p) { subs = JSON.parse(p.subs); mute = JSON.parse(p.mute); }
+    } else { const x = (await this.read(token, 'share/' + to, 'days.extra'))?.days?.extra; if (!x) return 403; subs = x.push; mute = x.mute; }
+    if (k === 'off') { sql.exec('DELETE FROM later WHERE uid = ? AND i = ?', to, me + '|' + i); await this.wake(); }
+    if (!Array.isArray(subs) || (Array.isArray(mute) && mute.includes(GROUP[k] || k))) return 204;
+    if (!this.once([me, to, k, k === 'test' ? Math.floor(Date.now() / 2e4) : i || d].join('|'))) return 204;
+    const body = JSON.stringify({ k, n: from.name, ...(GYM.test(g || '') ? { g } : {}), ...(i ? { i, at } : {}) });
+    return await this.all(subs, body, k === 'checkin' ? 7200 : 86400) ? 200 : 204;
   }
-  async post(s, body, k) {
+  async all(subs, body, ttl) { return (await Promise.all(subs.slice(0, 4).map(s => this.post(s, body, ttl).catch(() => false)))).some(Boolean); }
+  /* The app sends its whole list of reminders each time something changes, and it replaces the last one. */
+  async plan(token, list, gone) {
+    const me = this.who(token), sql = this.ctx.storage.sql; if (!me) return 401;
+    const s = await this.read(token, 'share/' + me, 'name', 'days.extra'); if (!s?.name) return 401;
+    const x = s.days?.extra, on = !gone && Array.isArray(x?.push) && x.push.length;
+    sql.exec('DELETE FROM later WHERE uid = ?', me); sql.exec('DELETE FROM people WHERE uid = ? OR t < ?', me, Date.now() - 60 * 864e5);
+    if (on) {
+      sql.exec('INSERT INTO people VALUES (?, ?, ?, ?, ?)', me, s.name, JSON.stringify(x.push.slice(0, 4)), JSON.stringify(x.mute || []), Date.now());
+      for (const r of list) sql.exec('INSERT OR REPLACE INTO later VALUES (?, ?, ?, ?)', me, r.i, r.t, JSON.stringify({ k: r.k, n: s.name, ...(r.k === 'remind' ? { g: r.g, at: r.at } : { need: r.need, run: r.run }) }));
+    }
+    await this.wake(); return 200;
+  }
+  async wake() { const t = this.ctx.storage.sql.exec('SELECT MIN(t) AS t FROM later').one().t; if (t) await this.ctx.storage.setAlarm(Math.max(t, Date.now() + 500)); else await this.ctx.storage.deleteAlarm(); }
+  async alarm() {
+    const sql = this.ctx.storage.sql, now = Date.now(), due = sql.exec('SELECT later.uid, i, later.t, body, subs FROM later LEFT JOIN people ON people.uid = later.uid WHERE later.t <= ? ORDER BY later.t LIMIT 10', now).toArray();
+    for (const r of due) sql.exec('DELETE FROM later WHERE uid = ? AND i = ?', r.uid, r.i);
+    await Promise.all(due.filter(r => r.subs && now - r.t < 36e5).map(r => this.all(JSON.parse(r.subs), r.body, 3600)));
+    await this.wake();
+  }
+  async post(s, body, ttl) {
     const u = new URL(s.e); if (!(u.protocol === 'https:' && HOSTS.test(u.hostname) && !u.port) && !(this.env.TEST_PUSH && u.origin === this.env.TEST_PUSH)) return false;
     const head = b64(te.encode('{"typ":"JWT","alg":"ES256"}')) + '.' + b64(te.encode(JSON.stringify({ aud: u.origin, exp: Math.floor(Date.now() / 1e3) + 12 * 3600, sub: 'https://github.com/JayChenYJ/rack-atlas' })));
     const jwt = head + '.' + b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, this.priv, te.encode(head)));
-    const r = await fetch(u, { method: 'POST', redirect: 'manual', body: await seal(s, body), headers: { Authorization: `vapid t=${jwt}, k=${this.pub}`, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: k === 'checkin' ? '7200' : '86400', Urgency: 'high' } });
+    const r = await fetch(u, { method: 'POST', redirect: 'manual', body: await seal(s, body), headers: { Authorization: `vapid t=${jwt}, k=${this.pub}`, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl), Urgency: 'high' } });
     return r.ok;
   }
 }
 
-const valid = m => m && UID.test(m.to) && KINDS.includes(m.k) && (m.k === 'test' || DAY.test(m.d) && Math.abs(Date.now() - Date.parse(m.d)) < 9 * 864e5);
+const valid = m => m && UID.test(m.to) && KINDS.includes(m.k) && (m.k === 'test' || DAY.test(m.d) && Math.abs(Date.now() - Date.parse(m.d)) < 9 * 864e5) && (!['plan', 'in', 'off'].includes(m.k) ? m.i === undefined : PID.test(m.i) && GYM.test(m.g) && soon(m.at));
+const soon = t => Number.isInteger(t) && t > Date.now() - 864e5 && t < Date.now() + 16 * 864e5, upTo = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+const fine = r => r && /^[A-Za-z0-9|]{1,170}$/.test(r.i) && soon(r.t) && (r.k === 'remind' ? GYM.test(r.g) && soon(r.at) : r.k === 'streak' && upTo(r.need, 1, 7) && upTo(r.run, 0, 999));
 export default {
   async fetch(req, env) {
     const cors = { 'Access-Control-Allow-Origin': env.ORIGIN, 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }, say = (s, b) => new Response(b ?? null, { status: s, headers: cors }), at = new URL(req.url).pathname;
@@ -73,9 +104,11 @@ export default {
     const post = env.POST.get(env.POST.idFromName('one'));
     if (req.method === 'GET' && at === '/key') return say(200, await post.key());
     if (req.method === 'GET') return say(200, 'Rack Atlas notifications are running.');
-    if (req.method !== 'POST' || at !== '/send') return say(404);
-    const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), text = await req.text(); let m; try { m = text.length < 1000 && JSON.parse(text); } catch {}
-    if (!token || token.length > 5000 || !valid(m)) return say(400);
+    if (req.method !== 'POST' || !['/send', '/plan'].includes(at)) return say(404);
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), text = await req.text(); let m; try { m = text.length < 8000 && JSON.parse(text); } catch {}
+    if (!token || token.length > 5000) return say(400);
+    if (at === '/plan') { if (!Array.isArray(m?.list) || m.list.length > 20 || !m.list.every(fine)) return say(400); try { return say(await post.plan(token, m.list, m.gone === true)); } catch { return say(502); } }
+    if (!valid(m)) return say(400);
     try { return say(await post.send(token, m)); } catch { return say(502); }
   }
 };

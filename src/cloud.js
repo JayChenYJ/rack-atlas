@@ -62,7 +62,8 @@ if (!cfg?.firebase) {
     /* Deleting the lifts first would lose them if the sign-in turned out to be too old to delete, so check its age before. */
     /* The notification sender (push/worker.js): its public key, and passing one message to a friend. */
     push: cfg.push || '', pushKey: async () => { const r = await fetch(cfg.push + '/key'); if (!r.ok) throw { code: 'push' }; return r.text(); },
-    ring: async m => { const r = await fetch(cfg.push + '/send', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(m) }); return r.status; },
+    ring: m => window.rackCloud.tell('/send', m), remind: (list, gone) => window.rackCloud.tell('/plan', { list, gone }),
+    tell: async (to, m) => { const r = await fetch(cfg.push + to, { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(m) }); return r.status; },
     erase: async known => {
       const u = auth.currentUser;
       if (Date.now() - new Date(u.metadata.lastSignInTime) > 4 * 60e3) throw { code: 'auth/requires-recent-login' };
