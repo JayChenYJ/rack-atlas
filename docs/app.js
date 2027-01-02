@@ -1098,6 +1098,8 @@ const showNotes = () => {
 };
 const sendNote = async () => {
   const x = $('fb-x').value.trim(), k = $('fb-k').value, b = $('fbform').querySelector('.go'), named = !!$('fb-named')?.checked; if (!x) { $('fb-err').textContent = 'Write something first.'; $('fb-x').focus(); return; } if (b.disabled) return;
+  /* A Home Screen app on iPhone can't open a link, so the private inbox link can be pasted here instead. It is never sent as a message. */
+  const key = x.match(/#inbox-([A-Za-z0-9]{32,90})$/)?.[1]; if (key) { $('fb-x').value = ''; draft = { k: 'idea', x: '' }; try { await cloud.notes(null, key); } catch (e) { $('fb-err').textContent = e?.code === 401 ? 'That inbox link isn’t right.' : 'That didn’t open. Try again when you have signal.'; return; } LS.set('aft-inbox', key); document.activeElement?.blur(); $('v-feedback').innerHTML = ''; feedback(); scrollTo(0, 0); toast('Your inbox is open on this device', true); return; }
   b.disabled = true; b.textContent = 'Sending…'; $('fb-err').textContent = ''; let bad = '';
   try { const i = await cloud.note({ k, x, v: document.documentElement.dataset.version || '', d: (device() + ', from ' + from()).slice(0, 60) }, named); LS.set('aft-notes', [{ i, x: x.slice(0, 300), t: Date.now(), s: '', r: '' }, ...sentNotes()].slice(0, 30)); draft = { k: 'idea', x: '' }; toast('Sent. Thank you.', true); }
   catch (e) { bad = e?.code === 429 ? 'That’s a lot of feedback for one day. Try again tomorrow.' : 'That didn’t send. Your words are still here, so try again when you have signal.'; }
