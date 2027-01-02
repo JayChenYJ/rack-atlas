@@ -52,7 +52,7 @@ const put = (id, data) => {
 let moving = false, gen = 0, user = null;
 const cloud = window.rackCloud || null;
 /* Signed in last time, and not confirmed yet. Until it is, pages say they're loading rather than act as if you were new. */
-let waiting = !!cloud?.been; $('navf').hidden = !cloud?.on; $('fb-go').hidden = !cloud?.push;
+let waiting = !!cloud?.been; $('navf').hidden = !cloud?.on; $('fbk').hidden = !cloud?.push;
 const unsaved = () => LS.get('aft-unsaved') || 0;
 const goLocal = () => { gen++; mode = 'local'; real = LS.get('aft-local') || {}; ready = true; stuck = false; busy = false; showStatus(); overlay(); flush(); };
 const flush = async () => {
@@ -1068,33 +1068,44 @@ const usual = () => byId[P.home] && !byId[P.home].gone ? P.home : sets.length &&
 /* Feedback about the app itself. What you sent is remembered on this device, to show what came of it. */
 const KINDS = { idea: 'An idea', bug: 'Something isn’t working', other: 'Something else' }, STATE = { '': 'Sent', plan: 'Planned', done: 'Done', no: 'Not for now' };
 const sentNotes = () => (LS.get('aft-notes') || []).filter(n => isObj(n) && /^[0-9a-f]{24}$/.test(n.i)).slice(0, 30);
-let draft = { k: 'idea', x: '' }, inbox = null;
+let draft = { k: 'idea', x: '' }, inbox = null, came = '';
+/* Where they were when they tapped Feedback, to go back to and to say which page it's about. A friend's name is never part of it. */
+const from = () => fbGym(came) || (came.startsWith('friend-') ? 'a friend’s page' : { log: 'Log', friends: 'Friends', plan: 'Plan a session', compare: 'Compare', settings: 'Settings', bests: 'Bests', me: 'Me', progress: 'Me' }[came] || 'Outlets');
+const fbGym = h => h.startsWith('outlet-') && byId[h.slice(7)]?.name;
+/* Replies since they last looked, kept with the message. Whoever holds the inbox link also sees how much is waiting. */
+let newsAt = 0, fbWait = 0; const fbFresh = new Set();
+const fbMerge = l => { const by = Object.fromEntries(l.map(n => [n.i, n])); LS.set('aft-notes', sentNotes().map(n => { const m = by[n.i]; return m ? { ...n, s: m.s, r: m.r, u: (m.r || m.s) && (m.r !== n.r || m.s !== n.s) ? 1 : n.u || 0 } : n; })); };
+const fbBadge = () => { const mine = sentNotes().filter(n => n.u).length, own = LS.get('aft-inbox') ? fbWait + (figs?.wait.length || 0) : 0, n = mine + own, e = $('fbn'); e.hidden = !n; e.textContent = n > 99 ? '99+' : n || ''; n ? $('fbk').setAttribute('aria-label', `Feedback, ${[mine && plural(mine, 'update') + ' on what you sent', own && own + ' to check'].filter(Boolean).join(', ')}`) : $('fbk').removeAttribute('aria-label'); };
+const getNews = async () => {
+  if (!cloud?.push || document.hidden || Date.now() - newsAt < 9e5) return; newsAt = Date.now(); const ids = sentNotes().map(n => n.i), k = LS.get('aft-inbox');
+  try { if (ids.length) fbMerge(await cloud.notes(ids)); if (k) { fbWait = (await cloud.notes(null, k)).filter(n => !n.s).length; await getFigs(); } } catch { newsAt = 0; } fbBadge(); if (view === 'feedback') showNotes();
+};
 const device = () => `${/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone or iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer'}, ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'Home Screen app' : 'browser'}`;
 const feedback = () => {
   const v = $('v-feedback'); if ($('fbform')) { showNotes(); return; }
-  v.innerHTML = `<div id="fb-figs"></div><div class="band"><h1>Send feedback</h1><p style="margin:12px 0 22px;max-width:60ch">What would make Rack Atlas better for you? Every message is read before the app is next improved.</p>
+  v.innerHTML = `<div id="fb-figs"></div><div class="band"><p class="back"><a href="#${esc(came || 'outlets')}">Back to ${esc(from())}</a></p><h1>Send feedback</h1><p style="margin:12px 0 22px;max-width:60ch">What would make Rack Atlas better for you? Every message is read before the app is next improved.</p>
     <form id="fbform" class="form pick"><label>What’s it about?<select id="fb-k">${Object.entries(KINDS).map(([k, t]) => `<option value="${k}" ${draft.k === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Your feedback<textarea id="fb-x" rows="5" maxlength="2000"></textarea></label>
-    <div id="fb-n"></div><p class="quiet">Your app version and type of phone are sent too, to help with fixing things. Your lifts aren’t.</p><p id="fb-err" class="bad" role="alert"></p><div class="btns" style="margin-top:0"><button class="go">Send feedback</button></div></form><div id="fb-mine"></div></div><div id="fb-all"></div>`;
+    <div id="fb-n"></div><p class="quiet">Your app version, type of phone and the page you came from (${esc(from())}) are sent too, to help with fixing things. Your lifts aren’t.</p><p id="fb-err" class="bad" role="alert"></p><div class="btns" style="margin-top:0"><button class="go">Send feedback</button></div></form><div id="fb-mine"></div></div><div id="fb-all"></div>`;
   $('fb-x').value = draft.x; showNotes(); const mine = sentNotes(); inbox = null;
-  if (mine.length) cloud.notes(mine.map(n => n.i)).then(l => { const by = Object.fromEntries(l.map(n => [n.i, n])); LS.set('aft-notes', sentNotes().map(n => by[n.i] ? { ...n, s: by[n.i].s, r: by[n.i].r } : n)); if (view === 'feedback') showNotes(); }).catch(() => {});
+  if (mine.length) cloud.notes(mine.map(n => n.i)).then(l => { fbMerge(l); if (view === 'feedback') showNotes(); }).catch(() => {});
   showFigs(); getFigs();
-  if (LS.get('aft-inbox')) cloud.notes(null, LS.get('aft-inbox')).then(l => { inbox = l; if (view === 'feedback') showInbox(); }).catch(e => { if (e?.code === 401) LS.set('aft-inbox', ''); });
+  if (LS.get('aft-inbox')) cloud.notes(null, LS.get('aft-inbox')).then(l => { inbox = l; fbWait = l.filter(n => !n.s).length; fbBadge(); if (view === 'feedback') showInbox(); }).catch(e => { if (e?.code === 401) LS.set('aft-inbox', ''); });
 };
 const showNotes = () => {
-  const n = $('fb-n'), l = sentNotes(); if (F.me && !n.firstChild) n.innerHTML = `<label class="check"><input type="checkbox" id="fb-named" checked>Send with my username, @${esc(F.me.name)}</label>`; else if (!F.me) n.innerHTML = '';
-  $('fb-mine').innerHTML = l.length ? `<h2 class="sub">What you’ve sent</h2><ul class="rlist notes">${l.map(n => `<li><div><p>${esc(n.x)}</p><p class="quiet">${niceDay(dayOf(new Date(n.t)))}</p>${n.r ? `<p><b>Reply:</b> ${esc(n.r)}</p>` : ''}</div><b>${STATE[n.s] || STATE['']}</b></li>`).join('')}</ul>` : '';
+  const n = $('fb-n'), l = sentNotes(); for (const q of l) if (q.u) fbFresh.add(q.i); if (l.some(q => q.u)) LS.set('aft-notes', l.map(q => ({ ...q, u: 0 }))); fbBadge(); if (F.me && !n.firstChild) n.innerHTML = `<label class="check"><input type="checkbox" id="fb-named" checked>Send with my username, @${esc(F.me.name)}</label>`; else if (!F.me) n.innerHTML = '';
+  if (fbFresh.size) $('v-feedback').querySelector('h1').before($('fb-mine')); /* a new reply is what they came for, so it goes first */
+  $('fb-mine').innerHTML = l.length ? `<h2 class="sub">What you’ve sent</h2><ul class="rlist notes">${l.map(n => `<li><div><p>${esc(n.x)}</p><p class="quiet">${niceDay(dayOf(new Date(n.t)))}</p>${n.r ? `<p><b>Reply:</b> ${esc(n.r)}</p>` : ''}</div><b>${fbFresh.has(n.i) ? '<span class="pb">New</span> ' : ''}${STATE[n.s] || STATE['']}</b></li>`).join('')}</ul>` : '';
 };
 const sendNote = async () => {
   const x = $('fb-x').value.trim(), k = $('fb-k').value, b = $('fbform').querySelector('.go'), named = !!$('fb-named')?.checked; if (!x) { $('fb-err').textContent = 'Write something first.'; $('fb-x').focus(); return; } if (b.disabled) return;
   b.disabled = true; b.textContent = 'Sending…'; $('fb-err').textContent = ''; let bad = '';
-  try { const i = await cloud.note({ k, x, v: document.documentElement.dataset.version || '', d: device() }, named); LS.set('aft-notes', [{ i, x: x.slice(0, 300), t: Date.now(), s: '', r: '' }, ...sentNotes()].slice(0, 30)); draft = { k: 'idea', x: '' }; toast('Sent. Thank you.', true); }
+  try { const i = await cloud.note({ k, x, v: document.documentElement.dataset.version || '', d: (device() + ', from ' + from()).slice(0, 60) }, named); LS.set('aft-notes', [{ i, x: x.slice(0, 300), t: Date.now(), s: '', r: '' }, ...sentNotes()].slice(0, 30)); draft = { k: 'idea', x: '' }; toast('Sent. Thank you.', true); }
   catch (e) { bad = e?.code === 429 ? 'That’s a lot of feedback for one day. Try again tomorrow.' : 'That didn’t send. Your words are still here, so try again when you have signal.'; }
   if (!$('fbform')) return; if (bad) { $('fb-err').textContent = bad; b.disabled = false; b.textContent = 'Send feedback'; } else { document.activeElement?.blur(); $('v-feedback').innerHTML = ''; feedback(); }
 };
 /* Figures waiting for a yes, for whoever holds the private inbox link. */
 let figs = null;
-const getFigs = async () => { const k = LS.get('aft-inbox'); if (!k || !cloud?.push) return; try { figs = await cloud.facts(k); if (view === 'feedback') showFigs(); figBadge(); } catch {} };
-const figBadge = () => { const n = figs?.wait.length || 0, e = $('fb-new'); e.hidden = !n || !LS.get('aft-inbox'); e.innerHTML = n ? `<a href="#feedback">${plural(n, 'gym count')} to check</a>` : ''; };
+const getFigs = async () => { const k = LS.get('aft-inbox'); if (!k || !cloud?.push) return; try { figs = await cloud.facts(k); if (view === 'feedback') showFigs(); fbBadge(); } catch {} };
 const showFigs = () => { const el = $('fb-figs'); if (!el || !figs || !LS.get('aft-inbox')) return;
   const cap = s => s[0].toUpperCase() + s.slice(1), was = (g, k) => { const v = k === 'sqft' ? pubSize(g) : k === 'racks' ? pubRacks(g) : fact(g, k) || { v: k === 'db' ? g.rk?.db : g.rk?.p, by: '' }; return v?.v != null ? `now ${FIGS[k](v.v)}${v.by ? `, ${v.by}` : ''}` : 'nothing shown now'; };
   const at = id => byId[id] ? `<a href="#outlet-${esc(id)}">${esc(byId[id].name)}</a>` : esc(id), ok = r => Object.hasOwn(FIGS, r);
@@ -1102,12 +1113,12 @@ const showFigs = () => { const el = $('fb-figs'); if (!el || !figs || !LS.get('a
 const settle = async (i, ok, b) => {
   const r = figs?.wait.find(r => r.i === i); if (!r || b.disabled) return; const no = b.dataset.act === 'factno'; if (!no && !ok.length) { toast('Tick at least one, or dismiss it.'); return; } b.disabled = true;
   try { await cloud.settle({ i, ok }, LS.get('aft-inbox')); } catch (e) { if (e?.code !== 404) { b.disabled = false; toast('That didn’t save. Try again.'); return; } }
-  figs.wait = figs.wait.filter(q => q !== r); for (const k of ok) { (FACTS[r.g] ||= {})[k] = [r.f[k], r.t]; figs.live = [{ g: r.g, k, v: r.f[k], t: r.t, n: r.n }, ...figs.live.filter(q => q.g !== r.g || q.k !== k)]; } LS.set('aft-facts', FACTS); showFigs(); figBadge(); toast(no ? 'Dismissed' : 'Everyone can see it now', !no);
+  figs.wait = figs.wait.filter(q => q !== r); for (const k of ok) { (FACTS[r.g] ||= {})[k] = [r.f[k], r.t]; figs.live = [{ g: r.g, k, v: r.f[k], t: r.t, n: r.n }, ...figs.live.filter(q => q.g !== r.g || q.k !== k)]; } LS.set('aft-facts', FACTS); showFigs(); fbBadge(); toast(no ? 'Dismissed' : 'Everyone can see it now', !no);
 };
 /* Everyone's feedback, for whoever holds the private inbox link. */
 const showInbox = () => { const el = $('fb-all'); if (!el || !inbox) return;
   el.innerHTML = `<div class="band pale"><h2>Everyone’s feedback</h2><p class="quiet">Only you see this, because you opened the private inbox link on this device. ${inbox.length ? `${plural(inbox.filter(n => !n.s).length, 'message')} not dealt with yet.` : 'Nothing yet.'}</p>${inbox.length ? `<div class="btns"><button class="ghost" data-act="copynotes">Copy all</button></div>` : ''}<ul class="rlist notes">${inbox.map(n => `<li><div><p class="quiet">${esc(KINDS[n.k] || '')}, ${n.n ? '@' + esc(n.n) : 'no name'}, ${niceDay(dayOf(new Date(n.t)))}, ${esc(n.d)}</p><p>${esc(n.x)}</p><div class="row"><label>Status<select data-note="${esc(n.i)}" data-f="s">${Object.entries({ ...STATE, '': 'New', del: 'Delete it' }).map(([k, t]) => `<option value="${k}" ${n.s === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Reply<input data-note="${esc(n.i)}" data-f="r" maxlength="500" value="${esc(n.r)}"></label></div></div></li>`).join('')}</ul></div>`; };
-const markNote = async el => { const n = inbox?.find(n => n.i === el.dataset.note); if (!n) return; const was = { ...n }; n[el.dataset.f] = el.value.trim(); try { await cloud.mark({ i: n.i, s: n.s, r: n.r }, LS.get('aft-inbox')); if (n.s === 'del') { inbox = inbox.filter(q => q !== n); showInbox(); } toast('Saved'); } catch { Object.assign(n, was); el.value = was[el.dataset.f]; toast('That didn’t save. Try again.'); } };
+const markNote = async el => { const n = inbox?.find(n => n.i === el.dataset.note); if (!n) return; const was = { ...n }; n[el.dataset.f] = el.value.trim(); try { await cloud.mark({ i: n.i, s: n.s, r: n.r }, LS.get('aft-inbox')); if (n.s === 'del') { inbox = inbox.filter(q => q !== n); showInbox(); } fbWait = inbox.filter(q => !q.s).length; fbBadge(); toast('Saved'); } catch { Object.assign(n, was); el.value = was[el.dataset.f]; toast('That didn’t save. Try again.'); } };
 const planPage = () => {
   const v = $('v-plan'); if ($('planform')) return;
   if (!F.me) { v.innerHTML = `<div class="band"><p><a class="back" href="#friends">All friends</a></p><p>${waiting || user && !F.on ? 'Loading…' : 'Sign in and pick a username on the Friends page first.'}</p></div>`; return; }
@@ -1283,7 +1294,7 @@ const route = () => {
   if (document.activeElement?.closest?.('main')) document.activeElement.blur();
   /* Friends and Me share a few boxes, so only the one you're on is kept in the page. */
   if (n !== 'friends') { fresh.clear(); $('v-friends').innerHTML = ''; } if (n !== 'progress') $('v-progress').innerHTML = ''; else tab = PARTS[h];
-  view = n; $('fb-go').hidden = !cloud?.push || n === 'feedback'; for (const k of ['outlets', 'gym', 'log', 'progress', 'compare', 'friends', 'friend', 'plan', 'feedback']) $('v-' + k).hidden = k !== n;
+  view = n; $('fbk').hidden = !cloud?.push; n === 'feedback' ? $('fbk').setAttribute('aria-current', 'page') : $('fbk').removeAttribute('aria-current'); if (n !== 'feedback') { came = h; fbFresh.clear(); } for (const k of ['outlets', 'gym', 'log', 'progress', 'compare', 'friends', 'friend', 'plan', 'feedback']) $('v-' + k).hidden = k !== n;
   document.querySelectorAll('.top nav a').forEach(a => a.getAttribute('href') === '#' + (['gym', 'compare'].includes(n) ? 'outlets' : ['friend', 'plan'].includes(n) ? 'friends' : n === 'progress' ? 'me' : n) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('v-plan').innerHTML = $('v-feedback').innerHTML = ''; showStatus(); refresh(); scrollTo(0, 0);
 };
@@ -1479,8 +1490,8 @@ const start = async kept => {
     $('region').innerHTML = '<option value="">All</option>' + [...new Set(gyms.map(g => g.region).filter(Boolean))].sort().map(r => `<option>${esc(r)}</option>`).join('');
     $('source').textContent = o.source; $('stations').innerHTML = (o.stations || []).map(a => `<option value="${esc(a[0])}">`).join(''); mapSetup();
   } catch (e) { $('mapsub').textContent = 'The outlet list didn’t load. Reload the page to try again.'; }
-  route(); ivBack(); connect(); getFacts(); getFigs();
+  route(); ivBack(); connect(); getFacts(); getNews();
 };
-document.addEventListener('visibilitychange', getFacts);
+document.addEventListener('visibilitychange', () => { getFacts(); getNews(); });
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ D })); hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }
