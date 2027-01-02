@@ -79,6 +79,10 @@ if (!cfg?.firebase) {
     note: async (m, named) => { const r = await fetch(cfg.push + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(named && auth.currentUser ? { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } : {}) }, body: JSON.stringify(m) }); if (!r.ok) throw { code: r.status }; return r.text(); },
     notes: async (ids, key) => { const r = await fetch(cfg.push + '/feedback' + (key ? '' : '?ids=' + ids.join(',')), key ? { headers: { Authorization: 'Bearer ' + key } } : {}); if (!r.ok) throw { code: r.status }; return r.json(); },
     mark: async (m, key) => { const r = await fetch(cfg.push + '/feedback/mark', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(m) }); if (!r.ok) throw { code: r.status }; },
+    /* Figures people count at an outlet: what everyone is shown, sending yours, and the owner's yes or no. */
+    facts: async key => { const r = await fetch(cfg.push + (key ? '/facts/all' : '/facts'), key ? { headers: { Authorization: 'Bearer ' + key } } : {}); if (!r.ok) throw { code: r.status }; return r.json(); },
+    count: async (g, f, named) => { const r = await fetch(cfg.push + '/facts', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(named && auth.currentUser ? { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } : {}) }, body: JSON.stringify({ g, f }) }); if (!r.ok) throw { code: r.status }; },
+    settle: async (m, key) => { const r = await fetch(cfg.push + '/facts/mark', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(m) }); if (!r.ok) throw { code: r.status }; },
     erase: async known => {
       const u = auth.currentUser;
       if (Date.now() - new Date(u.metadata.lastSignInTime) > 4 * 60e3) throw { code: 'auth/requires-recent-login' };

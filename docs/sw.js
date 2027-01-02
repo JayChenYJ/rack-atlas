@@ -1,6 +1,6 @@
 /* The page itself comes from the network first, so opening the app always gets the newest version; its saved copy is only for no
    or very slow signal. Everything else is named by version, so a saved copy is already the right one and opens at once. */
-const CACHE = 'rack-atlas-9c6d12c1ff9c', CORE = ["./","app.css?v=9c6d12c1ff9c","config.js?v=9c6d12c1ff9c","cloud.js?v=9c6d12c1ff9c","app.js?v=9c6d12c1ff9c","site.js?v=9c6d12c1ff9c","outlets.json?v=9c6d12c1ff9c","map.json?v=9c6d12c1ff9c","postal.json?v=9c6d12c1ff9c","manifest.webmanifest"];
+const CACHE = 'rack-atlas-c0b7c9213d5d', CORE = ["./","app.css?v=c0b7c9213d5d","config.js?v=c0b7c9213d5d","cloud.js?v=c0b7c9213d5d","app.js?v=c0b7c9213d5d","site.js?v=c0b7c9213d5d","outlets.json?v=c0b7c9213d5d","map.json?v=c0b7c9213d5d","postal.json?v=c0b7c9213d5d","manifest.webmanifest"];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('rack-atlas-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', e => {

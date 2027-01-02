@@ -1,8 +1,11 @@
+import { execFileSync } from 'node:child_process';
 /* Builds docs/, the folder a static host serves, from app/ (the same files as the claude.ai page) and src/. */
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFileSync as rd, writeFileSync as wr, mkdirSync, copyFileSync as cp, rmSync, readdirSync } from 'node:fs';
 const out = process.env.OUT || 'docs', cfg = process.env.CONFIG || 'src/config.js';
+/* A file that doesn't parse would take the app down for everyone, so stop here instead. */
+for (const f of ['app/app.js', 'src/site.js', 'src/sw.js', 'push/worker.js']) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 await build({ entryPoints: ['src/cloud.js'], bundle: true, minify: true, format: 'iife', target: 'es2021', outfile: out + '/cloud.js', legalComments: 'none' });
 for (const f of ['app.css', 'app.js', 'outlets.json', 'map.json', 'postal.json']) cp('app/' + f, out + '/' + f);

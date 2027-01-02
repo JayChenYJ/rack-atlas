@@ -35,6 +35,9 @@ export class Post extends DurableObject {
       /* Feedback. `who` is a scrambled address kept for a day, only to stop floods. */
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS notes (i TEXT PRIMARY KEY, t INTEGER, k TEXT, x TEXT, n TEXT, v TEXT, d TEXT, s TEXT, r TEXT)');
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (who TEXT, t INTEGER)');
+      /* What people count at an outlet. `seen` waits for the owner's yes; `facts` is what everyone is shown. */
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS seen (i TEXT PRIMARY KEY, t INTEGER, g TEXT, f TEXT, n TEXT)');
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS facts (g TEXT, k TEXT, v REAL, t INTEGER, n TEXT, PRIMARY KEY (g, k))');
       let k = await ctx.storage.get('key');
       if (!k) { const p = await crypto.subtle.generateKey(SIG, true, ['sign', 'verify']); k = { priv: await crypto.subtle.exportKey('jwk', p.privateKey), pub: b64(await crypto.subtle.exportKey('raw', p.publicKey)) }; await ctx.storage.put('key', k); }
       this.pub = k.pub; this.priv = await crypto.subtle.importKey('jwk', k.priv, SIG, false, ['sign']);
@@ -91,11 +94,28 @@ export class Post extends DurableObject {
   }
   async note(token, { k, x, v, d }, ip) {
     const sql = this.ctx.storage.sql, now = Date.now(), who = await sha(this.pub + Math.floor(now / 864e5) + ip), count = (w, ...a) => sql.exec(`SELECT COUNT(*) AS c FROM hits ${w}`, ...a).one().c;
-    sql.exec('DELETE FROM hits WHERE t < ?', now - 864e5); if (count('WHERE who = ?', who) >= 10 || count('') >= 300) return { s: 429 };
+    sql.exec('DELETE FROM hits WHERE t < ?', now - 864e5); if (count('WHERE who = ?', who) >= 10 || count('WHERE length(who) = 64') >= 300) return { s: 429 };
     /* The name is read from the sender's own page with their sign-in, so nobody can sign as someone else. */
     const me = token && this.who(token), n = me ? (await this.read(token, 'share/' + me, 'name').catch(() => null))?.name || '' : '', i = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
     sql.exec('INSERT INTO hits VALUES (?, ?)', who, now); sql.exec("INSERT INTO notes VALUES (?, ?, ?, ?, ?, ?, ?, '', '')", i, now, k, x, n, v, d); sql.exec('DELETE FROM notes WHERE i NOT IN (SELECT i FROM notes ORDER BY t DESC LIMIT 3000)');
     return { s: 200, b: i };
+  }
+  async count(token, g, f, ip) {
+    const sql = this.ctx.storage.sql, now = Date.now(), who = 'f' + await sha(this.pub + Math.floor(now / 864e5) + ip), many = (w, ...a) => sql.exec(`SELECT COUNT(*) AS c FROM hits WHERE ${w}`, ...a).one().c;
+    sql.exec('DELETE FROM hits WHERE t < ?', now - 864e5); if (many('who = ?', who) >= 20 || many("who LIKE 'f%' AND length(who) = 65") >= 300) return 429;
+    const me = token && this.who(token), n = me ? (await this.read(token, 'share/' + me, 'name').catch(() => null))?.name || '' : '', x = JSON.stringify(f), i = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+    /* A second try from the same person, or the same figures again, replaces the first. */
+    sql.exec("DELETE FROM seen WHERE g = ? AND (f = ? OR (n = ? AND n <> ''))", g, x, n);
+    sql.exec('INSERT INTO hits VALUES (?, ?)', who, now); sql.exec('INSERT INTO seen VALUES (?, ?, ?, ?, ?)', i, now, g, x, n); sql.exec('DELETE FROM seen WHERE i NOT IN (SELECT i FROM seen ORDER BY t DESC LIMIT 1000)');
+    return 200;
+  }
+  facts() { const o = Object.create(null); for (const r of this.ctx.storage.sql.exec('SELECT g, k, v, t FROM facts').toArray()) (o[r.g] ||= {})[r.k] = [r.v, r.t]; return JSON.stringify(o); }
+  counts() { const sql = this.ctx.storage.sql; return { wait: sql.exec('SELECT * FROM seen ORDER BY t DESC LIMIT 200').toArray().map(r => ({ ...r, f: JSON.parse(r.f) })), live: sql.exec('SELECT * FROM facts ORDER BY t DESC LIMIT 300').toArray() }; }
+  settle({ i, ok, g, k }) {
+    const sql = this.ctx.storage.sql; if (g) { sql.exec('DELETE FROM facts WHERE g = ? AND k = ?', g, k); return 200; }
+    const r = sql.exec('SELECT * FROM seen WHERE i = ?', i).toArray()[0]; if (!r) return 404;
+    const f = JSON.parse(r.f); for (const k of ok) if (Object.hasOwn(f, k)) sql.exec('INSERT OR REPLACE INTO facts VALUES (?, ?, ?, ?, ?)', r.g, k, f[k], r.t, r.n);
+    sql.exec('DELETE FROM seen WHERE i = ?', i); return 200;
   }
   notes(ids) { const sql = this.ctx.storage.sql; return ids ? ids.flatMap(i => sql.exec('SELECT i, s, r FROM notes WHERE i = ?', i).toArray()) : sql.exec('SELECT * FROM notes ORDER BY t DESC LIMIT 500').toArray(); }
   mark({ i, s, r }) { const sql = this.ctx.storage.sql; if (s === 'del') sql.exec('DELETE FROM notes WHERE i = ?', i); else sql.exec('UPDATE notes SET s = ?, r = ? WHERE i = ?', s, r, i); }
@@ -116,6 +136,9 @@ export class Post extends DurableObject {
 }
 
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+/* The figures people can send about an outlet, and what's believable for each. */
+const FIG = { sqft: [300, 60000], racks: [1, 60], platforms: [1, 40], db: [10, 150] };
+const figures = f => f && typeof f === 'object' && !Array.isArray(f) && Object.keys(f).length > 0 && Object.entries(f).every(([k, v]) => Object.hasOwn(FIG, k) && typeof v === 'number' && v >= FIG[k][0] && v <= FIG[k][1] && (k === 'db' ? v * 2 % 1 === 0 : Number.isInteger(v)));
 const NOTE = /^[0-9a-f]{24}$/, words = (v, n) => typeof v === 'string' && v.length <= n;
 const valid = m => m && UID.test(m.to) && KINDS.includes(m.k) && (m.k === 'test' || DAY.test(m.d) && Math.abs(Date.now() - Date.parse(m.d)) < 9 * 864e5) && (!['plan', 'in', 'off'].includes(m.k) ? m.i === undefined : PID.test(m.i) && GYM.test(m.g) && soon(m.at));
 const soon = t => Number.isInteger(t) && t > Date.now() - 864e5 && t < Date.now() + 16 * 864e5, upTo = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
@@ -126,11 +149,16 @@ export default {
     if (req.method === 'OPTIONS') return say(204);
     const post = env.POST.get(env.POST.idFromName('one'));
     if (req.method === 'GET' && at === '/key') return say(200, await post.key());
-    if (at === '/feedback' || at === '/feedback/mark') {
+    if (req.method === 'GET' && at === '/facts') { cors['Content-Type'] = 'application/json'; cors['Cache-Control'] = 'public, max-age=300'; return say(200, await post.facts()); }
+    if (['/feedback', '/feedback/mark', '/facts', '/facts/all', '/facts/mark'].includes(at)) {
       const key = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), list = l => { cors['Content-Type'] = 'application/json'; cors['Cache-Control'] = 'no-store'; return say(200, JSON.stringify(l)); }, owner = async () => key.length >= 32 && key.length < 100 && await sha(key) === env.INBOX;
-      if (req.method === 'GET') { const ids = new URL(req.url).searchParams.get('ids'); if (ids !== null) return list(await post.notes(ids.split(',').filter(i => NOTE.test(i)).slice(0, 30))); return await owner() ? list(await post.notes()) : say(401); }
+      if (req.method === 'GET' && at === '/facts/all') return await owner() ? list(await post.counts()) : say(401);
+      if (req.method === 'GET' && at === '/feedback') { const ids = new URL(req.url).searchParams.get('ids'); if (ids !== null) return list(await post.notes(ids.split(',').filter(i => NOTE.test(i)).slice(0, 30))); return await owner() ? list(await post.notes()) : say(401); }
       if (req.method !== 'POST') return say(404);
       const body = await req.text(); let m; try { m = body.length < 20000 && JSON.parse(body); } catch {} if (!m) return say(400);
+      if (at === '/facts/mark') { if (!await owner()) return say(401); const off = GYM.test(m.g || '') && Object.hasOwn(FIG, m.k); if (!off && !(NOTE.test(m.i) && Array.isArray(m.ok) && m.ok.length < 5)) return say(400); return say(await post.settle(off ? { g: m.g, k: m.k } : { i: m.i, ok: m.ok })); }
+      if (at === '/facts') { if (req.headers.get('Origin') !== env.ORIGIN || !GYM.test(m.g || '') || !figures(m.f) || key.length > 5000) return say(400); try { return say(await post.count(key, m.g, m.f, req.headers.get('CF-Connecting-IP') || '')); } catch { return say(502); } }
+      if (at !== '/feedback' && at !== '/feedback/mark') return say(404);
       if (at === '/feedback/mark') { if (!await owner()) return say(401); if (!NOTE.test(m.i) || !['', 'plan', 'done', 'no', 'del'].includes(m.s) || !words(m.r, 500)) return say(400); await post.mark(m); return say(200); }
       if (req.headers.get('Origin') !== env.ORIGIN || !['idea', 'bug', 'other'].includes(m.k) || !words(m.x, 2000) || !m.x.trim() || !words(m.v, 20) || !words(m.d, 60) || key.length > 5000) return say(400);
       try { const o = await post.note(key, { k: m.k, x: m.x.trim(), v: m.v, d: m.d }, req.headers.get('CF-Connecting-IP') || ''); return say(o.s, o.b); } catch { return say(502); }
